@@ -1,0 +1,1 @@
+- dexie.js or sqlite for local storage for storing image editing history and other data.
