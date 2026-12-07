@@ -34,3 +34,15 @@ PAYMONGO_MODE=test
 
 CORS_ORIGINS=
 ```
+
+how to make local postgres db:
+```
+CREATE DATABASE inkoginto;
+\c inkoginto
+CREATE USER inkognito_user WITH PASSWORD 'your_password_here';
+ALTER DATABASE drms OWNER TO inkognito_user;
+ALTER ROLE inkognito_user CREATEDB;
+
+put this into your .env
+"DATABASE_URL=postgresql://inkognito_user:your_password_here@localhost:5432/inkognito"
+```
