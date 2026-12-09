@@ -37,12 +37,14 @@ export default function SignUpModal({
       onClose={onClose}
       label={title}
       className="modal-open"
+      background="bg-[#003636]"
     >
       <div className="mb-5 flex flex-col items-start justify-between border-b-2 border-black/10 dark:border-white/10">
         <div className="mb-3 flex gap-2 flex-row">
         </div>
       </div>
 
+      <div className="flex flex-col gap-4">
         <CommonInput
           label="Email address"
           type="email"
@@ -51,14 +53,15 @@ export default function SignUpModal({
           required
         />
 
-      <div className="flex flex-col justify-end gap-2 border-t-2 border-black/10 pt-4 dark:border-white/10 sm:flex-row">
-        <CommonButton type="button" variant="outline" onClick={onClose}>
-          {cancelLabel}
-        </CommonButton>
-        <CommonButton type="button" onClick={() => void handleConfirm()}>
-          {confirmLabel}
-        </CommonButton>
+        <CommonInput
+          label="Email address"
+          type="email"
+          autoComplete="email"
+          placeholder="you@example.com"
+          required
+        />
       </div>
+
     </Modal>
   );
 }

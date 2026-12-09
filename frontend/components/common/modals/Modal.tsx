@@ -12,6 +12,7 @@ interface ModalProps {
   label?: string;
   dismissable?: boolean;
   large?: boolean;
+  background?: string;
 }
 
 export default function Modal({
@@ -22,6 +23,7 @@ export default function Modal({
   label = "Dialog",
   dismissable = true,
   large = false,
+  background = "bg-white"
 }: ModalProps) {
   return (
     <Dialog.Root
@@ -35,7 +37,7 @@ export default function Modal({
         <Dialog.Backdrop className="fixed inset-0 z-[1000] bg-black/60 transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0" />
         <Dialog.Popup
           aria-label={label}
-          className={`fixed left-1/2 top-1/2 z-[1001] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-white p-6 text-slate-900 shadow-2xl outline-none transition-[opacity,transform] duration-200 dark:bg-[#0f1724] dark:text-white data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 ${large ? "max-w-4xl" : "max-w-xl"} ${className}`}
+          className={`fixed left-1/2 top-1/2 z-[1001] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl ${background} p-6 text-slate-900 shadow-2xl outline-none transition-[opacity,transform] duration-200 dark:bg-[#0f1724] dark:text-white data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 ${large ? "max-w-4xl" : "max-w-xl"} ${className}`}
         >
           {dismissable && (
             <Dialog.Close
