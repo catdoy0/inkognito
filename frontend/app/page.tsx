@@ -11,7 +11,7 @@ export default function Home() {
             type="button"
             className="bg-[#C2FCFC]"
           >
-            Click Me
+            Log In
           </CommonButton>
         </div>
       </div>
