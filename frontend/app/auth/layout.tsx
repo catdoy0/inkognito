@@ -8,7 +8,7 @@ import RedirectSignedInUser from "./_components/RedirectSignedInUser";
 import SignInLeftPanel from "./_components/SignInLeftPanel";
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
-  const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+  const clientId = process.env.GOOGLE_CLIENT_ID;
   const layout = (
     <main className="flex min-h-screen">
       <SignInLeftPanel />

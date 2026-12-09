@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import DarkModeButton from "@/components/widgets/button/DarkModeButton";
+import DarkModeButton from "@/components/common/widgets/DarkModeButton";
 
 export default function AuthShell({ children }: { children: ReactNode }) {
   return (

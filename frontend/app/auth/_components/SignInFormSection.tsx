@@ -10,7 +10,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { signIn, signInWithGoogle } from "@/reduxStore/authSlice";
 import { useAppDispatch } from "@/reduxStore/hooks";
 
-import CommonInput from "@/components/widgets/CommonInput";
+import CommonInput from "@/components/common/widgets/CommonInput";
 import GoogleSignInButton from "./GoogleSignInButton";
 
 function getErrorMessage(cause: unknown, fallback: string) {
@@ -26,7 +26,7 @@ export default function SignInFormSection() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const googleEnabled = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);
+  const googleEnabled = Boolean(process.env.GOOGLE_CLIENT_ID);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

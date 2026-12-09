@@ -1,4 +1,4 @@
-import { CreditCardPlus, LayoutDashboard, Settings, UserRound } from "lucide-react";
+import { List, House, ShoppingCart, ScanFace, Printer, Wallet, Settings2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import type { Role } from "@/types/auth";
@@ -15,19 +15,21 @@ export interface DashboardSidebarSection {
   items: DashboardSidebarItem[];
 }
 
-const overview = { label: "Overview", href: DASHBOARD_ROUTES.ROOT, icon: LayoutDashboard };
-const profile = { label: "Profile", href: DASHBOARD_ROUTES.PROFILE, icon: UserRound };
-const topUp = { label: "Top-up", href: DASHBOARD_ROUTES.TOP_UP, icon: CreditCardPlus };
-const settings = { label: "Settings", href: DASHBOARD_ROUTES.SETTINGS, icon: Settings };
+const home = { label: "Home", href: DASHBOARD_ROUTES.ROOT, icon: House };
+const print = { label: "Print", href: DASHBOARD_ROUTES.PRINT, icon: Printer };
+const aiCrop = { label: "AI Crop", href: DASHBOARD_ROUTES.AI_CROP, icon: ScanFace };
+const orderSummary = { label: "Order Summary", href: DASHBOARD_ROUTES.ORDER_SUMMARY, icon: ShoppingCart };
+const myOrders = { label: "My Orders", href: DASHBOARD_ROUTES.MY_ORDERS, icon: List };
+const creditBalance = { label: "Credit Balance", href: DASHBOARD_ROUTES.CREDIT_BALANCE, icon: Wallet };
+const accountSettings = { label: "Account Settings", href: DASHBOARD_ROUTES.ACCOUNT_SETTINGS, icon: Settings2 };
 
 const userSections: DashboardSidebarSection[] = [
-  { label: "Workspace", items: [overview] },
-  { label: "Account", items: [topUp, settings] },
+  { label: "", items: [home, print, aiCrop, orderSummary, myOrders, creditBalance, accountSettings] },
 ];
 
 const administratorSections: DashboardSidebarSection[] = [
-  { label: "Workspace", items: [overview] },
-  { label: "Manage", items: [profile, topUp, settings] },
+  { label: "Workspace", items: [home] },
+  { label: "Manage", items: [] },
 ];
 
 export const dashboardSectionsByRole: Record<Role, DashboardSidebarSection[]> = {

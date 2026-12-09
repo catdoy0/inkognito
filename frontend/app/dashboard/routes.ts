@@ -1,6 +1,10 @@
 export const DASHBOARD_ROUTES = {
   ROOT: "/dashboard",
   PROFILE: "/dashboard/profile",
-  TOP_UP: "/dashboard/top-up",
-  SETTINGS: "/dashboard/settings",
+  PRINT: "/dashboard/print",
+  AI_CROP: "/dashboard/ai-crop",
+  ORDER_SUMMARY: "/dashboard/order-summary",
+  MY_ORDERS: "/dashboard/my-orders",
+  CREDIT_BALANCE: "/dashboard/credit-balance",
+  ACCOUNT_SETTINGS: "/dashboard/account-settings",
 } as const;

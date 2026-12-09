@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import RoleGuard from "@/components/RoleGuard";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import DarkModeButton from "@/components/widgets/button/DarkModeButton";
+import DarkModeButton from "@/components/common/widgets/DarkModeButton";
 import { useAppSelector } from "@/reduxStore/hooks";
 import type { Role } from "@/types/auth";
 import SidebarLayout from "./SidebarLayout";

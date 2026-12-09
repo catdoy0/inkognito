@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { EllipsisVertical, LogOut, Settings, UserRound } from "lucide-react";
+import { EllipsisVertical, LogOut, Settings, UserRound, ChevronRight } from "lucide-react";
 import { Popover } from "@base-ui/react/popover";
 
 import { logout } from "@/api/auth-api";
@@ -36,11 +36,12 @@ export default function SidebarLayout() {
   const userName = session ? `${session.user.email}`.trim() : "";
 
   return (
-    <Sidebar collapsible="icon">
+    // if you want to change the mobile sidebar color go to Sidebar definition
+    <Sidebar collapsible="icon"> 
       <SidebarHeader className="h-14 shrink-0 flex-row items-center border-b p-3">
-        <div className="flex items-center gap-2 font-semibold">
+        <div className="flex justify-between w-full items-center gap-2 font-semibold">
+          <span className="group-data-[collapsible=icon]:hidden text-lg">INKognito</span>
           <SidebarTrigger />
-          <span className="group-data-[collapsible=icon]:hidden">./init-Dashboard.sh</span>
         </div>
       </SidebarHeader>
 
@@ -58,8 +59,15 @@ export default function SidebarLayout() {
                         render={<Link href={item.href} />}
                         isActive={pathname === item.href}
                       >
-                        <Icon />
-                        <span>{item.label}</span>
+                        <div className="flex w-full justify-between items-center">
+                          <div className="flex flex-row gap-2">
+                            <Icon />
+                            <span>{item.label}</span>
+                          </div>
+                          <div>
+                            <ChevronRight size={16} />
+                          </div>
+                        </div>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   );
@@ -132,7 +140,7 @@ function ProfilePopover({ userName, role }: ProfilePopoverProps) {
                 <UserRound className="size-4" /> Profile
               </Link>
               <Link
-                href={DASHBOARD_ROUTES.SETTINGS}
+                href={DASHBOARD_ROUTES.ACCOUNT_SETTINGS}
                 onClick={() => setProfilePopoverOpen(false)}
                 className="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none hover:bg-accent hover:text-accent-foreground"
               >

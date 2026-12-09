@@ -11,7 +11,7 @@ import { checkEmailTaken } from "@/api/auth-api";
 import { signInWithGoogle, signUp } from "@/reduxStore/authSlice";
 import { useAppDispatch } from "@/reduxStore/hooks";
 
-import CommonInput from "@/components/widgets/CommonInput";
+import CommonInput from "@/components/common/widgets/CommonInput";
 import GoogleSignInButton from "./GoogleSignInButton";
 import { validateConfirmPassword, validateEmail, validatePassword } from "./validation";
 
@@ -32,7 +32,7 @@ export default function SignUpFormSection() {
   const [confirmPasswordError, setConfirmPasswordError] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const googleEnabled = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);
+  const googleEnabled = Boolean(process.env.GOOGLE_CLIENT_ID);
 
   async function checkEmail() {
     const validationError = validateEmail(email);

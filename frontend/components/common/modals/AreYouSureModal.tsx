@@ -2,7 +2,7 @@
 
 import { TriangleAlert } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import CommonButton from "../widgets/CommonButton";
 import Modal from "./Modal";
 
 interface AreYouSureModalProps {
@@ -21,7 +21,6 @@ export default function AreYouSureModal({
   open,
   onClose,
   onConfirm,
-  header = "",
   title = "Are you sure?",
   description = "",
   confirmLabel = "Confirm",
@@ -41,12 +40,11 @@ export default function AreYouSureModal({
       className="modal-open"
     >
       <div className="mb-5 flex flex-col items-start justify-between border-b-2 border-black/10 dark:border-white/10">
-        <div className="mb-5 flex flex-col">
-          {variant === "danger" && <TriangleAlert size={16} className="text-slate-400" />}
+        <div className="mb-3 flex gap-2 flex-row">
+          {variant === "danger" && <TriangleAlert size={21} className="text-slate-400" />}
           <p className="text-xs font-bold tracking-widest text-slate-400">
             {variant === "danger" ? "WARNING —" : "PLEASE CONFIRM —"}
           </p>
-          <h2 className="text-md font-extrabold">{header}</h2>
         </div>
       </div>
 
@@ -54,12 +52,12 @@ export default function AreYouSureModal({
       <p className="mb-8 text-sm text-gray-600 dark:text-gray-400">{description}</p>
 
       <div className="flex flex-col justify-end gap-2 border-t-2 border-black/10 pt-4 dark:border-white/10 sm:flex-row">
-        <Button type="button" variant="outline" onClick={onClose}>
+        <CommonButton type="button" variant="outline" onClick={onClose}>
           {cancelLabel}
-        </Button>
-        <Button type="button" onClick={() => void handleConfirm()}>
+        </CommonButton>
+        <CommonButton type="button" onClick={() => void handleConfirm()}>
           {confirmLabel}
-        </Button>
+        </CommonButton>
       </div>
     </Modal>
   );
