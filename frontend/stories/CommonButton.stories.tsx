@@ -15,8 +15,7 @@ const meta = {
       control: "select",
       options: ["default", "outline", "none"],
     },
-    disabled: { control: "boolean" },
-  },
+    disabled: { control: "boolean" }, },
 } satisfies Meta<typeof CommonButton>;
 
 export default meta;
