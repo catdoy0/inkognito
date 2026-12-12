@@ -7,8 +7,9 @@ import {
   Crop,
 } from "lucide-react";
 
-import DarkModeButton from "@/components/common/widgets/DarkModeButton";
+import LandingHeader from "@/components/landingpage/LandingHeader";
 import LandingFeatureCard from "@/components/landingpage/LandingFeatureCard";
+import LandingFooter from "@/components/landingpage/LandingFooter";
 
 const features = [
   {
@@ -30,71 +31,6 @@ const features = [
       "Your account uses a simple credit wallet. You can easily add more credits anytime by topping up over the counter.",
   },
 ];
-
-const projectMembers = [
-  "Angeles, Aljean Mark",
-  "Bodonia, Ella Joy",
-  "Casenillo, Dwayne Rupert",
-  "Estrella, Joseph Gabrielle",
-  "Montiman, Ruzel",
-  "Naelgas, Sherwin Lloyd",
-  "Navea, Romelle",
-  "Taeza, Rex",
-];
-
-function LandingHeader() {
-  return (
-    <header className="bg-[#003b39] text-white shadow-lg shadow-teal-950/20">
-      <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-x-8 gap-y-3 px-5 py-4 sm:px-8 lg:px-12">
-        <Link
-          href="/landingpage/homepage"
-          className="flex items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300"
-          aria-label="Inkognito home"
-        >
-          <span className="grid size-11 place-items-center rounded-lg border border-white/40 bg-white/10">
-            <Printer aria-hidden="true" className="size-7 text-cyan-100" />
-          </span>
-          <span>
-            <span className="block text-2xl font-bold leading-none tracking-tight">
-              InKognito
-            </span>
-            <span className="mt-1 block text-[0.55rem] font-semibold tracking-[0.12em] text-teal-100/80">
-              SELF-SERVICE AUTOMATED PRINTING
-            </span>
-          </span>
-        </Link>
-
-        <nav
-          aria-label="Main navigation"
-          className="order-3 flex w-full items-center justify-center gap-6 text-sm font-semibold sm:gap-9 md:order-none md:w-auto"
-        >
-          <Link className="transition-colors hover:text-cyan-300" href="/landingpage/homepage">
-            Home
-          </Link>
-          <Link className="transition-colors hover:text-cyan-300" href="/dashboard/home">
-            Print
-          </Link>
-          <Link className="transition-colors hover:text-cyan-300" href="/landingpage/contact">
-            Contact
-          </Link>
-          <Link className="transition-colors hover:text-cyan-300" href="#about">
-            About Us
-          </Link>
-        </nav>
-
-        <div className="ml-auto flex items-center gap-2 md:ml-0">
-          <DarkModeButton className="text-teal-100 hover:bg-white/10 hover:text-white" />
-          <Link
-            href="/auth/signin"
-            className="rounded-full bg-[#c8fffb] px-7 py-2 text-xs font-extrabold text-[#003b39] shadow-sm transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
-          >
-            LOG IN
-          </Link>
-        </div>
-      </div>
-    </header>
-  );
-}
 
 function HeroSection() {
   return (
@@ -200,63 +136,6 @@ function SignupBanner() {
         </div>
       </div>
     </section>
-  );
-}
-
-function LandingFooter() {
-  return (
-    <footer className="relative isolate overflow-hidden bg-[#003b39] px-5 py-12 text-white sm:px-8 sm:py-14">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute -left-[8%] -top-[65%] h-[190%] w-[34%] rotate-[-32deg] bg-white/[0.055]" />
-        <div className="absolute left-[28%] -top-[58%] h-[195%] w-[37%] rotate-[29deg] bg-white/[0.06]" />
-        <div className="absolute right-[8%] -top-[68%] h-[190%] w-[34%] rotate-[-29deg] bg-white/[0.045]" />
-      </div>
-      <div className="relative mx-auto grid max-w-screen-2xl gap-10 sm:grid-cols-[minmax(210px,0.8fr)_2fr] sm:items-center sm:gap-12">
-        <div>
-          <Link href="/landingpage/homepage" className="inline-flex items-center gap-2">
-            <Printer aria-hidden="true" className="size-9 text-cyan-100" />
-            <span>
-              <span className="block text-2xl font-bold leading-none">InKognito</span>
-              <span className="mt-1 block text-[0.5rem] tracking-wider text-teal-100/75">
-                SELF-SERVICE AUTOMATED PRINTING
-              </span>
-            </span>
-          </Link>
-          <div role="img" aria-label="X, Facebook, Instagram" className="mt-5 flex items-center gap-5 text-white">
-            <span aria-hidden="true" className="text-3xl font-semibold leading-none">X</span>
-            <span aria-hidden="true" className="grid size-7 place-items-center rounded-full bg-white text-xl font-bold leading-none text-[#003b39]">f</span>
-            <span aria-hidden="true" className="relative size-7 rounded-[8px] border-[3px] border-white">
-              <span className="absolute left-1/2 top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white" />
-              <span className="absolute right-0.5 top-0.5 size-1 rounded-full bg-white" />
-            </span>
-          </div>
-          <Link
-            href="/landingpage/contact"
-            className="mt-5 inline-block text-base font-bold text-cyan-300 transition hover:text-white"
-          >
-            CONTACT US+
-          </Link>
-        </div>
-
-        <div id="team">
-          <h2 className="mb-2 text-base font-bold text-white">
-            Project Members
-          </h2>
-          <div className="grid gap-x-8 text-sm leading-6 text-white/90 sm:grid-cols-2 sm:text-base">
-            <ul>
-              {projectMembers.slice(0, 4).map((member) => (
-                <li key={member}>{member}</li>
-              ))}
-            </ul>
-            <ul>
-              {projectMembers.slice(4).map((member) => (
-                <li key={member}>{member}</li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </div>
-    </footer>
   );
 }
 
