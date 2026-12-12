@@ -15,7 +15,7 @@ const config: StorybookConfig = {
   "framework": "@storybook/nextjs-vite",
   viteFinal: async (config) => {
     config.css ??= {};
-    config.css.postcss = {
+    (config.css as any).postcss = {
       plugins: [tailwindcss()],
     };
     return config;
