@@ -9,13 +9,16 @@ interface CommonInputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
   icon?: ReactNode;
   error?: string;
+  labelClassName?: string;
+  inputClassName?: string;
 }
 
 export default function CommonInput({
   label,
   icon,
   error = "",
-  className = "",
+  inputClassName = "",
+  labelClassName = "",
   type = "text",
   id,
   required,
@@ -28,7 +31,7 @@ export default function CommonInput({
   return (
     <div className="w-full">
       {label && (
-        <label htmlFor={id} className="mb-1.5 flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
+        <label htmlFor={id} className={ `mb-1.5 flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200 ${labelClassName}` }>
           {label}
           {required && <span className="text-xs font-normal text-slate-400">Required</span>}
         </label>
@@ -46,7 +49,7 @@ export default function CommonInput({
           required={required}
           aria-invalid={Boolean(error)}
           aria-describedby={error && id ? `${id}-error` : undefined}
-          className={`h-11 rounded-lg px-3.5 text-sm ${icon ? "pl-10" : ""} ${isPassword ? "pr-11" : ""} ${error ? "border-red-500 focus-visible:ring-red-500/30" : ""} ${className}`}
+          className={`h-11 rounded-lg px-3.5 text-sm ${icon ? "pl-10" : ""} ${isPassword ? "pr-11" : ""} ${error ? "border-red-500 focus-visible:ring-red-500/30" : ""} ${inputClassName}`}
         />
         {isPassword && (
           <button

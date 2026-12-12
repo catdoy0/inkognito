@@ -1,5 +1,12 @@
 import type { StorybookConfig } from '@storybook/nextjs-vite';
 import tailwindcss from '@tailwindcss/postcss';
+import { loadEnv } from 'vite';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const storybookDirectory = path.dirname(fileURLToPath(import.meta.url));
+const repositoryRoot = path.resolve(storybookDirectory, '../');
+const rootEnv = loadEnv('development', repositoryRoot, '');
 
 const config: StorybookConfig = {
   "stories": [
@@ -17,6 +24,12 @@ const config: StorybookConfig = {
     config.css ??= {};
     config.css.postcss = {
       plugins: [tailwindcss()],
+    };
+    config.define = {
+      ...config.define,
+      'process.env.TURNSTILE_SITE_KEY': JSON.stringify(
+        rootEnv.TURNSTILE_SITE_KEY ?? process.env.TURNSTILE_SITE_KEY ?? '',
+      ),
     };
     return config;
   },
