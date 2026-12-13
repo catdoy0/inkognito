@@ -46,7 +46,6 @@ export default function Modal({
             -translate-y-1/2
             overflow-y-auto
             rounded-2xl
-            p-6
             text-slate-900
             shadow-2xl
             outline-none

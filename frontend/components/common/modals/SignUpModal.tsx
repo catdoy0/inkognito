@@ -9,18 +9,15 @@ import CommonInput from "../widgets/CommonInput";
 import Modal from "./Modal";
 import GoogleSignInButton from "../widgets/GoogleSignInButton";
 import GoogleSignInButton2 from "../widgets/GoogleSignInButton2";
+import Logo1 from "@/components/landingpage/Logo1";
 
 interface SignUpModalProps {
   open: boolean;
   onClose: () => void;
   onConfirm: () => void | Promise<void>;
-  header?: string;
   onGoogleCredential?: (credential: string) => void | Promise<void>;
   onGoogleError?: (message: string) => void;
   title?: string;
-  description?: string;
-  confirmLabel?: string;
-  cancelLabel?: string;
 }
 
 export default function SignUpModal({
@@ -48,14 +45,11 @@ export default function SignUpModal({
       open={open}
       onClose={onClose}
       label={title}
-      className="modal-open bg-[#003636]!"
+      className="modal-open bg-[#003636]! p-6"
       large
     >
-      {/* TODO */}
-      <div className="mb-10 flex flex-col items-start justify-between dark:border-white/10">
-        <h1 className="font-extrabold text-white">
-          put-logo-here-later
-        </h1>
+      <div className="mb-10 text-white flex flex-col items-start justify-between">
+        <Logo1/>
       </div>
 
       <div className="flex flex-col gap-4">
