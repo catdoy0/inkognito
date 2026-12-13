@@ -16,6 +16,7 @@ const nextConfig: NextConfig = {
   // Google OAuth's client ID is public and is needed by client-side auth components.
   env: {
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID ?? "",
+    TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY ?? "",
   },
   experimental: {
     agentFeedback: true,
