@@ -6,7 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useSyncExternalStore,
+  useState,
 } from "react";
 import type { ReactNode } from "react";
 
@@ -22,26 +22,21 @@ function getThemeSnapshot() {
   return window.localStorage.getItem("theme") === "dark";
 }
 
-function getServerThemeSnapshot() {
-  return false;
-}
-
-function subscribeToTheme(onStoreChange: () => void) {
-  window.addEventListener("storage", onStoreChange);
-  window.addEventListener(THEME_CHANGE_EVENT, onStoreChange);
-
-  return () => {
-    window.removeEventListener("storage", onStoreChange);
-    window.removeEventListener(THEME_CHANGE_EVENT, onStoreChange);
-  };
-}
-
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const isDark = useSyncExternalStore(
-    subscribeToTheme,
-    getThemeSnapshot,
-    getServerThemeSnapshot,
-  );
+  const [isDark, setIsDark] = useState(false);
+
+  useEffect(() => {
+    const updateTheme = () => setIsDark(getThemeSnapshot());
+    updateTheme();
+
+    window.addEventListener("storage", updateTheme);
+    window.addEventListener(THEME_CHANGE_EVENT, updateTheme);
+
+    return () => {
+      window.removeEventListener("storage", updateTheme);
+      window.removeEventListener(THEME_CHANGE_EVENT, updateTheme);
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", isDark);

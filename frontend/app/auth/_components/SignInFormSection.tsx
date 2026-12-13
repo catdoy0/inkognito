@@ -7,10 +7,12 @@ import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/context/ThemeContext";
+import { TURNSTILE_SITE_KEY } from "@/api/config";
 import { signIn, signInWithGoogle } from "@/reduxStore/authSlice";
 import { useAppDispatch } from "@/reduxStore/hooks";
 
 import CommonInput from "@/components/common/widgets/CommonInput";
+import TurnstileWidget from "@/components/common/widgets/TurnstileWidget";
 import GoogleSignInButton from "./GoogleSignInButton";
 
 function getErrorMessage(cause: unknown, fallback: string) {
@@ -26,11 +28,19 @@ export default function SignInFormSection() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const turnstileRequired = Boolean(TURNSTILE_SITE_KEY);
   const googleEnabled = Boolean(process.env.GOOGLE_CLIENT_ID);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+
+    if (turnstileRequired && !turnstileToken) {
+      setError("Please complete the security check.");
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -92,6 +102,15 @@ export default function SignInFormSection() {
           }}
         />
 
+        <TurnstileWidget
+          onSuccess={setTurnstileToken}
+          onExpire={() => setTurnstileToken("")}
+          onError={() => {
+            setTurnstileToken("");
+            setError("The security check failed. Please try again.");
+          }}
+        />
+
         {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
 
         <Button type="submit" disabled={submitting} className="h-11 w-full gap-2 rounded-lg bg-blue-700 text-sm font-semibold text-white hover:bg-blue-800">
@@ -109,7 +128,7 @@ export default function SignInFormSection() {
           <GoogleSignInButton
             onCredential={handleGoogleCredential}
             onError={setError}
-            disabled={submitting}
+            disabled={submitting || (turnstileRequired && !turnstileToken)}
             isDark={isDark}
             intent="signin"
           />

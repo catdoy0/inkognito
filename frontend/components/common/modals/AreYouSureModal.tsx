@@ -37,7 +37,7 @@ export default function AreYouSureModal({
       open={open}
       onClose={onClose}
       label={title}
-      className="modal-open"
+      className="modal-open p-6"
     >
       <div className="mb-5 flex flex-col items-start justify-between border-b-2 border-black/10 dark:border-white/10">
         <div className="mb-3 flex gap-2 flex-row">
