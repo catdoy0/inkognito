@@ -6,7 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useState,
+  useSyncExternalStore,
 } from "react";
 import type { ReactNode } from "react";
 
@@ -22,21 +22,28 @@ function getThemeSnapshot() {
   return window.localStorage.getItem("theme") === "dark";
 }
 
+function getServerThemeSnapshot() {
+  return false;
+}
+
+function subscribeToTheme(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener(THEME_CHANGE_EVENT, onStoreChange);
+
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener(THEME_CHANGE_EVENT, onStoreChange);
+  };
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [isDark, setIsDark] = useState(false);
-
-  useEffect(() => {
-    const updateTheme = () => setIsDark(getThemeSnapshot());
-    updateTheme();
-
-    window.addEventListener("storage", updateTheme);
-    window.addEventListener(THEME_CHANGE_EVENT, updateTheme);
-
-    return () => {
-      window.removeEventListener("storage", updateTheme);
-      window.removeEventListener(THEME_CHANGE_EVENT, updateTheme);
-    };
-  }, []);
+  // useSyncExternalStore uses the server snapshot during hydration, then
+  // switches to localStorage once hydrated, avoiding a hydration mismatch.
+  const isDark = useSyncExternalStore(
+    subscribeToTheme,
+    getThemeSnapshot,
+    getServerThemeSnapshot,
+  );
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", isDark);
