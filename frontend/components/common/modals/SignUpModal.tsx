@@ -45,7 +45,7 @@ export default function SignUpModal({
       open={open}
       onClose={onClose}
       label={title}
-      className="modal-open bg-[#003636]! p-6"
+      className="modal-open bg-linear-to-r to-[#01BDBD] from-[#009191] bg-[#003636]! p-6"
       large
     >
       <div className="mb-10 text-white flex flex-col items-start justify-between">
@@ -59,8 +59,8 @@ export default function SignUpModal({
           autoComplete="email"
           placeholder="you@example.com"
           required
-          labelClassName="text-[#3E9AD3]! font-extrabold!"
-          inputClassName="text-white! bg-[#006363]/60 border-none"
+          labelClassName="text-white font-extrabold!"
+          inputClassName="text-black! bg-white/95 border-none"
         />
 
         <CommonInput
@@ -68,8 +68,8 @@ export default function SignUpModal({
           type="password"
           placeholder="*********"
           required
-          labelClassName="text-[#3E9AD3]! font-extrabold!"
-          inputClassName="text-white! bg-[#006363]/60 border-none"
+          labelClassName="text-white font-extrabold!"
+          inputClassName="text-black! bg-white/95 border-none"
         />
 
         <CommonInput
@@ -77,8 +77,8 @@ export default function SignUpModal({
           type="password"
           placeholder="*********"
           required
-          labelClassName="text-[#3E9AD3]! font-extrabold!"
-          inputClassName="text-white! bg-[#006363]/60 border-none"
+          labelClassName="text-white font-extrabold!"
+          inputClassName="text-black! bg-white/95 border-none"
         />
 
         {/* TODO: do turnstile function */}
