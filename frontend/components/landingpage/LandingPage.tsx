@@ -141,7 +141,7 @@ function SignupBanner() {
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-[#e7fbf8] text-[#073f3e] transition-colors dark:bg-[#002f2e] dark:text-white">
+    <div className="min-h-screen bg-[#e7fbf8] pb-24 text-[#073f3e] transition-colors dark:bg-[#002f2e] dark:text-white md:pb-0">
       <LandingHeader />
       <main>
         <HeroSection />

@@ -100,7 +100,7 @@ const Rankings: VibeCoders[] = [
   {
     ghUsername: "Taem-0",
     role: "Full Slack",
-    points: 0,
+    points: 3,
   },
 ];
 
