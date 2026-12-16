@@ -17,7 +17,7 @@ export default function ContactPage() {
   const [selectedTopic, setSelectedTopic] = useState<ContactTopic>("");
 
   return (
-    <div className="min-h-screen bg-[#e7fbf8] text-[#073f3e]">
+    <div className="min-h-screen bg-[#e7fbf8] pb-24 text-[#073f3e] md:pb-0">
       <LandingHeader />
       <main>
         <section className="relative isolate overflow-hidden bg-gradient-to-br from-[#0bbdb6] via-[#078f8e] to-[#087b7c] px-5 py-10 sm:px-8 sm:py-14">

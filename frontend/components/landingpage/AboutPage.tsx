@@ -8,7 +8,7 @@ import OurStorySection from "@/components/landingpage/about/OurStorySection";
 
 export default function AboutPage() {
   return (
-    <div className="min-h-screen bg-[#e7fbf8] text-[#073f3e]">
+    <div className="min-h-screen bg-[#e7fbf8] pb-24 text-[#073f3e] md:pb-0">
       <LandingHeader />
       <main>
         <AboutHero />
