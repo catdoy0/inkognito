@@ -19,13 +19,13 @@ const differences = [
 
 export default function AboutDifferencesSection() {
   return (
-    <section className="bg-[#e7fbf8] px-5 py-14 text-[#073f3e] sm:px-8 sm:py-16">
+    <section className="bg-[#e7fbf8] px-5 py-14 text-[#073f3e] transition-colors dark:bg-[#003b39] dark:text-white sm:px-8 sm:py-16">
       <div className="mx-auto max-w-6xl">
         <h2 className="text-center text-3xl font-extrabold sm:text-4xl">What Makes Inkognito Different?</h2>
         <ul className="mt-8 grid gap-x-10 gap-y-6 sm:grid-cols-2">
           {differences.map((item) => (
-            <li key={item.title} className="text-sm leading-6 text-slate-700">
-              <strong className="text-[#073f3e]">{item.title}: </strong>{item.description}
+            <li key={item.title} className="text-sm leading-6 text-slate-700 dark:text-teal-50/90">
+              <strong className="text-[#073f3e] dark:text-[#75fff5]">{item.title}: </strong>{item.description}
             </li>
           ))}
         </ul>

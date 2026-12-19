@@ -3,7 +3,7 @@ import DecorativeOrb from "@/components/landingpage/decorative/DecorativeOrb";
 
 export default function AboutHero() {
   return (
-    <section className="relative isolate overflow-hidden bg-gradient-to-br from-[#0bbdb6] via-[#078f8e] to-[#087b7c] px-5 pb-28 pt-12 text-[#003b39] sm:px-8 sm:pb-32 sm:pt-16">
+    <section className="relative isolate overflow-hidden bg-gradient-to-br from-[#0bbdb6] via-[#078f8e] to-[#087b7c] px-5 pb-28 pt-12 text-[#003b39] transition-colors dark:from-[#075b5a] dark:via-[#064c4c] dark:to-[#033b3d] dark:text-white sm:px-8 sm:pb-32 sm:pt-16">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <DecorativeOrb className="absolute -right-10 top-4 size-72 bg-[#006e6d]/25 sm:right-0 sm:size-96" />
         <DecorativeOrb className="absolute right-[22%] top-0 size-44 bg-cyan-200/20 sm:size-56" />

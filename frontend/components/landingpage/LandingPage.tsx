@@ -7,9 +7,8 @@ import {
   Crop,
 } from "lucide-react";
 
-import LandingHeader from "@/components/landingpage/LandingHeader";
 import LandingFeatureCard from "@/components/landingpage/LandingFeatureCard";
-import LandingFooter from "@/components/landingpage/LandingFooter";
+import LandingPageShell from "@/components/landingpage/LandingPageShell";
 
 const features = [
   {
@@ -141,14 +140,10 @@ function SignupBanner() {
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-[#e7fbf8] pb-24 text-[#073f3e] transition-colors dark:bg-[#002f2e] dark:text-white md:pb-0">
-      <LandingHeader />
-      <main>
-        <HeroSection />
-        <BenefitsSection />
-        <SignupBanner />
-      </main>
-      <LandingFooter />
-    </div>
+    <LandingPageShell>
+      <HeroSection />
+      <BenefitsSection />
+      <SignupBanner />
+    </LandingPageShell>
   );
 }
