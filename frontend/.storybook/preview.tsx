@@ -1,5 +1,24 @@
 import type { Preview } from '@storybook/nextjs-vite'
+import { useEffect, type ReactNode } from 'react'
+import 'geist/css/sans.css'
+import 'geist/css/mono.css'
 import '../app/globals.css'
+
+function PreviewTheme({ children, isDark }: { children: ReactNode; isDark: boolean }) {
+  useEffect(() => {
+    // Dialog portals render under document.body, outside the story wrapper.
+    // Put the theme class on the document root so portaled content inherits it.
+    document.documentElement.classList.toggle('dark', isDark)
+  }, [isDark])
+
+  return (
+    <div className={isDark ? 'dark' : ''}>
+      <div className="min-h-screen bg-background p-4 text-foreground">
+        {children}
+      </div>
+    </div>
+  )
+}
 
 const preview: Preview = {
   globalTypes: {
@@ -22,11 +41,9 @@ const preview: Preview = {
       const isDark = context.globals.theme === "dark";
 
       return (
-        <div className={isDark ? "dark" : ""}>
-          <div className="min-h-screen bg-background p-4 text-foreground">
-            <Story />
-          </div>
-        </div>
+        <PreviewTheme isDark={isDark}>
+          <Story />
+        </PreviewTheme>
       );
     },
   ],
