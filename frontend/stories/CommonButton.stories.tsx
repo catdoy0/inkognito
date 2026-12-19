@@ -13,7 +13,7 @@ const meta = {
     children: { control: "text" },
     variant: {
       control: "select",
-      options: ["default", "outline", "none"],
+      options: ["default", "darkBlue", "outline", "none"],
     },
     disabled: { control: "boolean" }, },
 } satisfies Meta<typeof CommonButton>;
@@ -30,10 +30,11 @@ export const Outline: Story = {
   },
 };
 
+
 export const Unstyled: Story = {
   args: {
     children: "View details",
-    variant: "default",
+    variant: "none",
   },
 };
 

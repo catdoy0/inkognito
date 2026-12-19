@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
-import LandingPage from "../components/landingpage/LandingPage";
+import LandingPage from "../app/landingpage/_components/LandingPage";
 import { ThemeProvider } from "../context/ThemeContext";
 
 const meta = {

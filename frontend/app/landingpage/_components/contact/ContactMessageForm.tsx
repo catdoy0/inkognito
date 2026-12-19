@@ -1,7 +1,7 @@
 "use client";
 
-import type { ContactTopic } from "@/components/landingpage/contact/SupportOptions";
-import ContactSubmitButton from "@/components/landingpage/contact/ContactSubmitButton";
+import type { ContactTopic } from "@/app/landingpage/_components/contact/SupportOptions";
+import ContactSubmitButton from "@/app/landingpage/_components/contact/ContactSubmitButton";
 
 interface ContactMessageFormProps {
   selectedTopic: ContactTopic;

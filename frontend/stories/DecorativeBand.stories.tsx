@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
-import DecorativeBand from "../components/landingpage/decorative/DecorativeBand";
+import DecorativeBand from "../app/landingpage/_components/decorative/DecorativeBand";
 
 const meta = {
   title: "About/Decorative Band",

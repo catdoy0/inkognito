@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { fn } from "storybook/test";
 
-import SupportOptions from "../components/landingpage/contact/SupportOptions";
+import SupportOptions from "../app/landingpage/_components/contact/SupportOptions";
 
 const meta = {
   title: "Contact/Support Options",

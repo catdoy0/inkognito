@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { Upload } from "lucide-react";
 
-import LandingFeatureCard from "../components/landingpage/LandingFeatureCard";
+import LandingFeatureCard from "../app/landingpage/_components/LandingFeatureCard";
 
 const meta = {
   title: "Landing/LandingFeatureCard",

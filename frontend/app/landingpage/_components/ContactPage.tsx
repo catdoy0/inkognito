@@ -2,15 +2,15 @@
 
 import { useState } from "react";
 
-import AvailabilityCard from "@/components/landingpage/contact/AvailabilityCard";
-import ContactBackdrop from "@/components/landingpage/contact/ContactBackdrop";
-import ContactCallToAction from "@/components/landingpage/contact/ContactCallToAction";
-import ContactDetailsPanel from "@/components/landingpage/contact/ContactDetailsPanel";
-import ContactMapIllustration from "@/components/landingpage/contact/ContactMapIllustration";
-import ContactMessageForm from "@/components/landingpage/contact/ContactMessageForm";
-import ContactPageIntro from "@/components/landingpage/contact/ContactPageIntro";
-import SupportOptions, { type ContactTopic } from "@/components/landingpage/contact/SupportOptions";
-import LandingPageShell from "@/components/landingpage/LandingPageShell";
+import AvailabilityCard from "@/app/landingpage/_components/contact/AvailabilityCard";
+import ContactBackdrop from "@/app/landingpage/_components/contact/ContactBackdrop";
+import ContactCallToAction from "@/app/landingpage/_components/contact/ContactCallToAction";
+import ContactDetailsPanel from "@/app/landingpage/_components/contact/ContactDetailsPanel";
+import ContactMapIllustration from "@/app/landingpage/_components/contact/ContactMapIllustration";
+import ContactMessageForm from "@/app/landingpage/_components/contact/ContactMessageForm";
+import ContactPageIntro from "@/app/landingpage/_components/contact/ContactPageIntro";
+import SupportOptions, { type ContactTopic } from "@/app/landingpage/_components/contact/SupportOptions";
+import LandingPageShell from "@/app/landingpage/_components/LandingPageShell";
 
 export default function ContactPage() {
   const [selectedTopic, setSelectedTopic] = useState<ContactTopic>("");

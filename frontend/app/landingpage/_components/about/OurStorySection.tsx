@@ -1,4 +1,4 @@
-import DecorativeOrb from "@/components/landingpage/decorative/DecorativeOrb";
+import DecorativeOrb from "@/app/landingpage/_components/decorative/DecorativeOrb";
 
 export default function OurStorySection() {
   return (

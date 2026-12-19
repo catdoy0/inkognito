@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
-import ContactCallToAction from "../components/landingpage/contact/ContactCallToAction";
+import ContactCallToAction from "../app/landingpage/_components/contact/ContactCallToAction";
 
 const meta = {
   title: "Contact/Call to Action",

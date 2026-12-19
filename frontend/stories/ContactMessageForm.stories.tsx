@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { fn } from "storybook/test";
 
-import ContactMessageForm from "../components/landingpage/contact/ContactMessageForm";
+import ContactMessageForm from "../app/landingpage/_components/contact/ContactMessageForm";
 
 const meta = {
   title: "Contact/Message Form",

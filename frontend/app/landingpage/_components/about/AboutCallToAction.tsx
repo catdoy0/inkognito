@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
-import DecorativeBand from "@/components/landingpage/decorative/DecorativeBand";
+import DecorativeBand from "@/app/landingpage/_components/decorative/DecorativeBand";
+import LandingAuthTrigger from "@/app/landingpage/_components/LandingAuthTrigger";
 
 export default function AboutCallToAction() {
   return (
@@ -13,10 +13,10 @@ export default function AboutCallToAction() {
           <p className="mt-1 font-semibold text-teal-50">Print in a faster way!</p>
         </div>
         <div className="flex gap-3">
-          <Link href="/auth/signin" className="inline-flex items-center gap-2 rounded-lg bg-[#c8fffb] px-6 py-3 text-xs font-extrabold text-[#063f3e] transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+          <LandingAuthTrigger mode="signin" className="inline-flex items-center gap-2 rounded-lg bg-[#c8fffb] px-6 py-3 text-xs font-extrabold text-[#063f3e] transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
             SIGN IN <ArrowRight aria-hidden="true" className="size-4" />
-          </Link>
-          <Link href="/auth/signup" className="rounded-lg bg-[#002f2e] px-6 py-3 text-xs font-extrabold text-white transition hover:bg-[#064c4b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">SIGN UP</Link>
+          </LandingAuthTrigger>
+          <LandingAuthTrigger mode="signup" className="rounded-lg bg-[#002f2e] px-6 py-3 text-xs font-extrabold text-white transition hover:bg-[#064c4b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">SIGN UP</LandingAuthTrigger>
         </div>
       </div>
     </section>

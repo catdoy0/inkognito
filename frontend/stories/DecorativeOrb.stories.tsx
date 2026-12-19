@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
-import DecorativeOrb from "../components/landingpage/decorative/DecorativeOrb";
+import DecorativeOrb from "../app/landingpage/_components/decorative/DecorativeOrb";
 
 const meta = {
   title: "About/Decorative Orb",

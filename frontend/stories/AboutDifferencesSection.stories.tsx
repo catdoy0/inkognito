@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
-import AboutDifferencesSection from "../components/landingpage/about/AboutDifferencesSection";
+import AboutDifferencesSection from "../app/landingpage/_components/about/AboutDifferencesSection";
 
 const meta = {
   title: "About/What Makes Us Different",

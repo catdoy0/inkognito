@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
-import LandingFooter from "../components/landingpage/LandingFooter";
+import LandingFooter from "../app/landingpage/_components/LandingFooter";
 
 const meta = {
   title: "Common/LandingFooter",

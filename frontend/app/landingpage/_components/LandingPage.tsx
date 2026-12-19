@@ -1,4 +1,3 @@
-import Link from "next/link";
 import {
   ArrowRight,
   Printer,
@@ -7,8 +6,9 @@ import {
   Crop,
 } from "lucide-react";
 
-import LandingFeatureCard from "@/components/landingpage/LandingFeatureCard";
-import LandingPageShell from "@/components/landingpage/LandingPageShell";
+import LandingFeatureCard from "@/app/landingpage/_components/LandingFeatureCard";
+import LandingPageShell from "@/app/landingpage/_components/LandingPageShell";
+import LandingAuthTrigger from "@/app/landingpage/_components/LandingAuthTrigger";
 
 const features = [
   {
@@ -67,12 +67,12 @@ function HeroSection() {
             photos. Upload files directly from your phone or click your
             documents from your local terminal.
           </p>
-          <Link
-            href="/auth/signin"
+          <LandingAuthTrigger
+            mode="signin"
             className="mt-7 inline-flex min-h-12 items-center justify-center gap-3 rounded-xl bg-[#c8fffb] px-7 py-3 text-sm font-extrabold text-[#063f3e] shadow-lg shadow-teal-950/20 transition hover:-translate-y-0.5 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             START PRINTING NOW <ArrowRight aria-hidden="true" className="size-4" />
-          </Link>
+          </LandingAuthTrigger>
         </div>
       </div>
     </section>
@@ -120,18 +120,18 @@ function SignupBanner() {
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-3">
-          <Link
-            href="/auth/signin"
+          <LandingAuthTrigger
+            mode="signin"
             className="min-w-28 rounded-lg bg-[#c8fffb] px-6 py-3 text-center text-xs font-extrabold text-[#063f3e] shadow-sm transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#063f3e]"
           >
             SIGN IN
-          </Link>
-          <Link
-            href="/auth/signup"
+          </LandingAuthTrigger>
+          <LandingAuthTrigger
+            mode="signup"
             className="min-w-28 rounded-lg bg-[#002f2e] px-6 py-3 text-center text-xs font-extrabold text-white shadow-sm transition hover:bg-[#064c4b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#063f3e]"
           >
             SIGN UP
-          </Link>
+          </LandingAuthTrigger>
         </div>
       </div>
     </section>

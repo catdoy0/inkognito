@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 
 import Modal from "./Modal";
-import Logo1 from "@/components/landingpage/Logo1";
+import Logo1 from "@/app/landingpage/_components/Logo1";
 import Image from "next/image";
 
 interface SecretModalModalProps {

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
-import ContactSubmitButton from "../components/landingpage/contact/ContactSubmitButton";
+import ContactSubmitButton from "../app/landingpage/_components/contact/ContactSubmitButton";
 
 const meta = {
   title: "Contact/Buttons/Submit Button",

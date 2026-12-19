@@ -2,7 +2,7 @@
 
 import { FileText, MessageCircle, Printer } from "lucide-react";
 
-import ContactTopicButton from "@/components/landingpage/contact/ContactTopicButton";
+import ContactTopicButton from "@/app/landingpage/_components/contact/ContactTopicButton";
 
 export type ContactTopic = "" | "Order support" | "Printing question" | "Other";
 

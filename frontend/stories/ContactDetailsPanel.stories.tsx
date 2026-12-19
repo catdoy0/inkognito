@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
-import ContactDetailsPanel from "../components/landingpage/contact/ContactDetailsPanel";
+import ContactDetailsPanel from "../app/landingpage/_components/contact/ContactDetailsPanel";
 
 const meta = {
   title: "Contact/Details Panel",
