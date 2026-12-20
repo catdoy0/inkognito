@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
-import Logo1 from "../components/landingpage/Logo1";
+import Logo1 from "../app/landingpage/_components/Logo1";
 
 const meta = {
   title: "Logo/Logo1",

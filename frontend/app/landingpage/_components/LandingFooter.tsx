@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { Printer } from "lucide-react";
 
-import DecorativeBand from "@/components/landingpage/decorative/DecorativeBand";
+import DecorativeBand from "@/app/landingpage/_components/decorative/DecorativeBand";
 
 const projectMembers = [
   "Angeles, Aljean Mark",
   "Bodonia, Ella Joy",
-  "Casenillo, Dwayne Rupert",
-  "Estrella, Joseph Gabrielle",
+  "Casenillo, Dwayne Ruper",
+  "Estrella, Joseph Gabriel",
   "Montiman, Ruzel",
   "Naelgas, Sherwin Lloyd",
   "Navea, Romelle",

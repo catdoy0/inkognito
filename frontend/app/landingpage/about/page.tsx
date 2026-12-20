@@ -1,4 +1,4 @@
-import AboutPage from "@/components/landingpage/AboutPage";
+import AboutPage from "@/app/landingpage/_components/AboutPage";
 
 export default function AboutRoute() {
   return <AboutPage />;

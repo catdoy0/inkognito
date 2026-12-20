@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
-import ContactMapIllustration from "../components/landingpage/contact/ContactMapIllustration";
+import ContactMapIllustration from "../app/landingpage/_components/contact/ContactMapIllustration";
 
 const meta = {
   title: "Contact/Map Illustration",

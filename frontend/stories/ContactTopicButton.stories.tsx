@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { FileText } from "lucide-react";
 import { fn } from "storybook/test";
 
-import ContactTopicButton from "../components/landingpage/contact/ContactTopicButton";
+import ContactTopicButton from "../app/landingpage/_components/contact/ContactTopicButton";
 
 const meta = {
   title: "Contact/Buttons/Topic Button",

@@ -2,13 +2,18 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 import { Button } from "../../ui/button";
 
+const defaultStyle = `
+  bg-[#82b5b1]!
+  text-white!
+  hover:opacity-90!
+  dark:bg-[#B8F5F2]!
+  dark:text-[#003B39]!
+  dark:hover:opacity-90!
+`;
+
 const variants = {
   none: "",
-  default: `
-    bg-slate-800
-    dark:bg-slate-400
-    hover:bg-slate-700
-    dark:hover:bg-slate-500`,
+  default: defaultStyle,
 
   outline: `
     bg-white
@@ -23,7 +28,7 @@ const variants = {
 
 interface CommonButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children?: ReactNode;
-  variant?: "none" | "default" | "outline";
+  variant?: "none" | "default"  | "outline";
 }
 
 export default function CommonButton({

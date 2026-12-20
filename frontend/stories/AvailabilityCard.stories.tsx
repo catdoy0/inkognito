@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
-import AvailabilityCard from "../components/landingpage/contact/AvailabilityCard";
+import AvailabilityCard from "../app/landingpage/_components/contact/AvailabilityCard";
 
 const meta = {
   title: "Contact/Availability Card",

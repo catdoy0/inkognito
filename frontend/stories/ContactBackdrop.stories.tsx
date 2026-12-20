@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
-import ContactBackdrop from "../components/landingpage/contact/ContactBackdrop";
+import ContactBackdrop from "../app/landingpage/_components/contact/ContactBackdrop";
 
 const meta = {
   title: "Contact/Background Shapes",

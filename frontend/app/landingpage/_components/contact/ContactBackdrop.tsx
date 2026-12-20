@@ -1,5 +1,5 @@
-import DecorativeBand from "@/components/landingpage/decorative/DecorativeBand";
-import DecorativeOrb from "@/components/landingpage/decorative/DecorativeOrb";
+import DecorativeBand from "@/app/landingpage/_components/decorative/DecorativeBand";
+import DecorativeOrb from "@/app/landingpage/_components/decorative/DecorativeOrb";
 
 export default function ContactBackdrop() {
   return (

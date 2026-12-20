@@ -2,7 +2,8 @@ import Link from "next/link";
 import { House, Info, Mail, Printer } from "lucide-react";
 
 import DarkModeButton from "@/components/common/widgets/DarkModeButton";
-import Logo1 from "@/components/landingpage/Logo1";
+import Logo1 from "@/app/landingpage/_components/Logo1";
+import LandingAuthTrigger from "@/app/landingpage/_components/LandingAuthTrigger";
 
 const mobileNavLinks = [
   { label: "Home", href: "/landingpage/homepage", icon: House },
@@ -11,7 +12,7 @@ const mobileNavLinks = [
   { label: "Contact", href: "/landingpage/contact", icon: Mail },
 ];
 
-export default function LandingHeader() {
+export default function LandingNavbar() {
   return (
     <>
       <header className="bg-[#003b39] text-white shadow-lg shadow-teal-950/20">
@@ -38,12 +39,12 @@ export default function LandingHeader() {
 
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2 md:justify-self-end">
             <DarkModeButton className="text-teal-100 hover:bg-white/10 hover:text-white" />
-            <Link
-              href="/auth/signin"
+            <LandingAuthTrigger
+              mode="signin"
               className="shrink-0 whitespace-nowrap rounded-full bg-[#c8fffb] px-4 py-2 text-xs font-extrabold text-[#003b39] shadow-sm transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 sm:px-7"
             >
               LOGIN
-            </Link>
+            </LandingAuthTrigger>
           </div>
         </div>
       </header>
