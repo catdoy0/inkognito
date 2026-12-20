@@ -91,60 +91,64 @@ export default function SignIn({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <CommonInput
-        id="signin-email"
-        label="EMAIL ADDRESS"
-        type="email"
-        autoComplete="email"
-        placeholder="you@example.com"
-        required
-        value={email}
-        onChange={(event) => {
-          setEmail(event.target.value);
-          setError("");
-        }}
-        labelClassName="text-white font-extrabold!"
-        inputClassName="text-black! bg-white/95 border-none"
-      />
+    <form onSubmit={handleSubmit} className="">
+      <div className="flex flex-col gap-4">
+        <CommonInput
+          id="signin-email"
+          label="EMAIL ADDRESS"
+          type="email"
+          autoComplete="email"
+          placeholder="you@example.com"
+          required
+          value={email}
+          onChange={(event) => {
+            setEmail(event.target.value);
+            setError("");
+          }}
+          labelClassName="text-white font-extrabold!"
+          inputClassName="text-black! bg-white/80 dark:text-white! dark:bg-white/15 border-none font-bold"
+        />
 
-      <CommonInput
-        id="signin-password"
-        label="PASSWORD"
-        type="password"
-        autoComplete="current-password"
-        placeholder="*********"
-        required
-        value={password}
-        onChange={(event) => {
-          setPassword(event.target.value);
-          setError("");
-        }}
-        labelClassName="text-white font-extrabold!"
-        inputClassName="text-black! bg-white/95 border-none"
-      />
+        <CommonInput
+          id="signin-password"
+          label="PASSWORD"
+          type="password"
+          autoComplete="current-password"
+          placeholder="*********"
+          required
+          value={password}
+          onChange={(event) => {
+            setPassword(event.target.value);
+            setError("");
+          }}
+          labelClassName="text-white font-extrabold!"
+          inputClassName="text-black! bg-white/80 dark:text-white! dark:bg-white/15 border-none font-bold"
+        />
 
-      <TurnstileWidget
-        onSuccess={setTurnstileToken}
-        onExpire={() => setTurnstileToken("")}
-        onError={() => {
-          setTurnstileToken("");
-          setError("The security check failed. Please try again.");
-        }}
-      />
+        <TurnstileWidget
+          onSuccess={setTurnstileToken}
+          onExpire={() => setTurnstileToken("")}
+          onError={() => {
+            setTurnstileToken("");
+            setError("The security check failed. Please try again.");
+          }}
+        />
+      </div>
 
-      {error && <p role="alert" className="text-sm text-red-100">{error}</p>}
-
-      <CommonButton
-        type="submit"
-        variant="darkBlue"
-        disabled={submitting}
-        className="h-11 w-full rounded-lg px-5 py-0! text-sm font-extrabold"
-      >
-        {submitting
-          ? "Signing in…"
-          : <>Sign in <ArrowRight aria-hidden="true" className="size-4" /></>}
-      </CommonButton>
+      <div className="flex flex-col items-center gap-2 pt-4">
+        {error && <p role="alert" className="text-sm font-bold text-red-400">{error}</p>}
+        <div className="flex justify-center p-2">
+          <CommonButton
+            type="submit"
+            disabled={submitting}
+            className="h-11 w-90 rounded-lg px-9 text-sm font-extrabold"
+          >
+            {submitting
+              ? "Signing in…"
+              : <>Sign in <ArrowRight aria-hidden="true" className="size-4" /></>}
+          </CommonButton>
+        </div>
+      </div>
 
       {googleEnabled && (
         <>

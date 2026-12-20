@@ -5,7 +5,7 @@ import { Button } from "../../ui/button";
 const defaultStyle = `
   bg-[#82b5b1]!
   text-white!
-  hover:bg-[#12345a]!
+  hover:opacity-90!
   dark:bg-[#B8F5F2]!
   dark:text-[#003B39]!
   dark:hover:opacity-90!

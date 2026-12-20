@@ -7,7 +7,6 @@ import {
 } from "lucide-react";
 
 import LandingFeatureCard from "@/app/landingpage/_components/LandingFeatureCard";
-import LandingPageShell from "@/app/landingpage/_components/LandingPageShell";
 import LandingAuthTrigger from "@/app/landingpage/_components/LandingAuthTrigger";
 
 const features = [
@@ -140,10 +139,10 @@ function SignupBanner() {
 
 export default function LandingPage() {
   return (
-    <LandingPageShell>
+    <>
       <HeroSection />
       <BenefitsSection />
       <SignupBanner />
-    </LandingPageShell>
+    </>
   );
 }

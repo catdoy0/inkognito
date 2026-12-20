@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
 import AboutPage from "../app/landingpage/_components/AboutPage";
+import LandingLayout from "../app/landingpage/layout";
 import { ThemeProvider } from "../context/ThemeContext";
 
 const meta = {
@@ -12,9 +13,11 @@ const meta = {
   decorators: [
     (Story) => (
       <ThemeProvider>
-        <div style={{ fontFamily: "Arial, Helvetica, sans-serif" }}>
-          <Story />
-        </div>
+        <LandingLayout>
+          <div style={{ fontFamily: "Arial, Helvetica, sans-serif" }}>
+            <Story />
+          </div>
+        </LandingLayout>
       </ThemeProvider>
     ),
   ],

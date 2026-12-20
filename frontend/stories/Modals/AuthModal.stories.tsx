@@ -5,8 +5,6 @@ import { Provider } from "react-redux";
 import { fn } from "storybook/test";
 
 import AuthModal, { type AuthModalMode } from "@/components/common/modals/authModal/AuthModal";
-import SignIn from "@/components/common/modals/authModal/SignIn";
-import SignUp from "@/components/common/modals/authModal/SignUp";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { makeStore } from "@/reduxStore/store";
 import ModalStoryHarness from "./ModalStoryHarness";
@@ -48,23 +46,11 @@ function AuthModalStory({
           onClose={closeModal}
           mode={mode}
           onModeChange={setMode}
-        >
-          {mode === "signup" ? (
-            <SignUp
-              onAuthenticated={onAuthenticated}
-              onSubmitOverride={onSubmitOverride}
-              onGoogleCredential={onGoogleCredential}
-              onGoogleError={onGoogleError}
-            />
-          ) : (
-            <SignIn
-              onAuthenticated={onAuthenticated}
-              onSubmitOverride={onSubmitOverride}
-              onGoogleCredential={onGoogleCredential}
-              onGoogleError={onGoogleError}
-            />
-          )}
-        </AuthModal>
+          onAuthenticated={onAuthenticated}
+          onSubmitOverride={onSubmitOverride}
+          onGoogleCredential={onGoogleCredential}
+          onGoogleError={onGoogleError}
+        />
       )}
     </ModalStoryHarness>
   );

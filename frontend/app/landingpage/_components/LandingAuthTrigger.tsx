@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 import type { AuthModalMode } from "@/components/common/modals/authModal/AuthModal";
-import { useLandingAuth } from "@/app/landingpage/_components/LandingAuthProvider";
+import { useLandingAuth } from "@/app/landingpage/_components/LandingAuthContext";
 
 interface LandingAuthTriggerProps {
   mode: AuthModalMode;
@@ -12,10 +12,14 @@ interface LandingAuthTriggerProps {
 }
 
 export default function LandingAuthTrigger({ mode, children, className }: LandingAuthTriggerProps) {
-  const landingAuth = useLandingAuth();
+  const openAuth = useLandingAuth();
 
   return (
-    <button type="button" onClick={() => landingAuth?.openAuth(mode)} className={className}>
+    <button
+      type="button"
+      onClick={() => openAuth?.(mode)}
+      className={className}
+    >
       {children}
     </button>
   );

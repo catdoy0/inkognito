@@ -49,7 +49,16 @@ export default function CommonInput({
           required={required}
           aria-invalid={Boolean(error)}
           aria-describedby={error && id ? `${id}-error` : undefined}
-          className={`h-11 rounded-lg px-3.5 text-sm ${icon ? "pl-10" : ""} ${isPassword ? "pr-11" : ""} ${error ? "border-red-500 focus-visible:ring-red-500/30" : ""} ${inputClassName}`}
+          className={`
+            h-11
+            rounded-lg
+            px-3.5
+            text-sm
+            ${icon ? "pl-10" : ""}
+            ${isPassword ? "pr-11" : ""}
+            ${error ? "border-red-500 focus-visible:ring-red-500/30" : ""} 
+            ${inputClassName}
+            `}
         />
         {isPassword && (
           <button

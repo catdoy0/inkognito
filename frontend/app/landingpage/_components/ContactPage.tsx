@@ -10,13 +10,12 @@ import ContactMapIllustration from "@/app/landingpage/_components/contact/Contac
 import ContactMessageForm from "@/app/landingpage/_components/contact/ContactMessageForm";
 import ContactPageIntro from "@/app/landingpage/_components/contact/ContactPageIntro";
 import SupportOptions, { type ContactTopic } from "@/app/landingpage/_components/contact/SupportOptions";
-import LandingPageShell from "@/app/landingpage/_components/LandingPageShell";
 
 export default function ContactPage() {
   const [selectedTopic, setSelectedTopic] = useState<ContactTopic>("");
 
   return (
-    <LandingPageShell>
+    <>
       <section className="relative isolate overflow-hidden bg-gradient-to-br from-[#0bbdb6] via-[#078f8e] to-[#087b7c] px-5 py-10 transition-colors dark:from-[#075b5a] dark:via-[#064c4c] dark:to-[#033b3d] sm:px-8 sm:py-14">
         <ContactBackdrop />
         <div className="relative mx-auto max-w-6xl">
@@ -35,6 +34,6 @@ export default function ContactPage() {
         </div>
       </section>
       <ContactCallToAction />
-    </LandingPageShell>
+    </>
   );
 }

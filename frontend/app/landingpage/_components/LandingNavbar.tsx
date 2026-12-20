@@ -12,7 +12,7 @@ const mobileNavLinks = [
   { label: "Contact", href: "/landingpage/contact", icon: Mail },
 ];
 
-export default function LandingHeader() {
+export default function LandingNavbar() {
   return (
     <>
       <header className="bg-[#003b39] text-white shadow-lg shadow-teal-950/20">
