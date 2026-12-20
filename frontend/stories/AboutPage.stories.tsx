@@ -13,7 +13,7 @@ const meta = {
   decorators: [
     (Story) => (
       <ThemeProvider>
-        <LandingLayout>
+        <LandingLayout params={Promise.resolve({})}>
           <div style={{ fontFamily: "Arial, Helvetica, sans-serif" }}>
             <Story />
           </div>

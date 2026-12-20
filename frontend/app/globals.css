@@ -2,29 +2,49 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* 1. Chrome, Edge, and Safari use your 2px custom scrollbar */
 *::-webkit-scrollbar {
-  width: 2px !important;
-  height: 2px !important;
+  width: 4px;
+  height: 2px;
 }
 
 *::-webkit-scrollbar-track {
-  background: transparent !important;
+  background: transparent;
 }
 
 *::-webkit-scrollbar-thumb {
-  border-radius: 9999px !important;
+  background: rgba(155, 155, 155, 1); /* Added a default thumb color so it's visible */
+  border-radius: 9999px;
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(155, 155, 155, 0.7);
 }
+
+/* 2. Firefox-only fallback (ignored by Chrome so it doesn't break ::-webkit-scrollbar) */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(155, 155, 155, 0.4) transparent;
+  }
+}
+
+/* 3. Utility class to hide thumb until hover */
 .scroll-hidden::-webkit-scrollbar-thumb {
   background: transparent;
 }
 
 .scroll-hidden:hover::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.2);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .scroll-hidden {
+    scrollbar-color: transparent transparent;
+  }
+  .scroll-hidden:hover {
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  }
 }
 
 

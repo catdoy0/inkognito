@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import type { AuthModalMode } from "@/components/common/modals/authModal/AuthModal";
 import { useLandingAuth } from "@/app/landingpage/_components/LandingAuthContext";
+import CommonButton from "@/components/common/widgets/CommonButton";
 
 interface LandingAuthTriggerProps {
   mode: AuthModalMode;
@@ -15,12 +16,13 @@ export default function LandingAuthTrigger({ mode, children, className }: Landin
   const openAuth = useLandingAuth();
 
   return (
-    <button
+    <CommonButton
       type="button"
+      variant="none"
       onClick={() => openAuth?.(mode)}
-      className={className}
+      className={`${ className } cursor-pointer`}
     >
       {children}
-    </button>
+    </CommonButton>
   );
 }

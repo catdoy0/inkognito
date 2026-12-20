@@ -49,10 +49,11 @@ export default function AuthModal({
       className="modal-open bg-gradient-to-br from-[#0bbdb6] via-[#078f8e] to-[#087b7c] p-9 dark:from-[#075b5a] dark:via-[#064c4c] dark:to-[#033b3d]"
       large
     >
+
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden  rounded-2xl">
         <DecorativeOrb className="absolute -right-10 top-4 size-72 bg-[#006e6d]/25 sm:right-0 sm:size-96" />
         <DecorativeOrb className="absolute right-[22%] top-0 size-44 bg-cyan-200/20 sm:size-56" />
-        <DecorativeBand className="absolute top-44 right-[48%] h-42 w-[48rem] rotate-[-12deg] bg-cyan-300/20" />
+        <DecorativeBand className="absolute top-88 right-[48%] h-42 w-[48rem] rotate-[-12deg] bg-cyan-300/20" />
       </div>
 
       <div className="relative z-10">

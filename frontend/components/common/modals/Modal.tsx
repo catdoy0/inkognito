@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { Dialog } from "@base-ui/react/dialog";
 
@@ -12,6 +12,7 @@ interface ModalProps {
   label?: string;
   dismissable?: boolean;
   large?: boolean;
+  showScrollbar?: boolean;
 }
 
 export default function Modal({
@@ -22,9 +23,31 @@ export default function Modal({
   label = "Dialog",
   dismissable = true,
   large = false,
+  showScrollbar = false,
 }: ModalProps) {
+  useEffect(() => {
+    if (!open) return;
+
+    const html = document.documentElement;
+    const body = document.body;
+    const scrollbarWidth = window.innerWidth - html.clientWidth;
+
+    html.style.scrollbarGutter = "auto";
+    html.style.overflow = "hidden";
+    if (scrollbarWidth > 0) {
+      body.style.paddingRight = `${scrollbarWidth}px`;
+    }
+
+    return () => {
+      html.style.scrollbarGutter = "";
+      html.style.overflow = "";
+      body.style.paddingRight = "";
+    };
+  }, [open]);
+
   return (
     <Dialog.Root
+      modal="trap-focus"
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen && dismissable) onClose();
@@ -46,22 +69,22 @@ export default function Modal({
             -translate-y-1/2
             overflow-y-auto
             rounded-2xl
+            bg-white
             text-slate-900
             shadow-2xl
             outline-none
             transition-[opacity,transform]
             duration-200
-            bg-white
             dark:bg-[#0f1724]
             dark:text-white
             data-ending-style:scale-95
             data-ending-style:opacity-0
             data-starting-style:scale-95
             data-starting-style:opacity-0
+            ${showScrollbar ? "" : "no-scrollbar!"}
             ${large ? "max-w-4xl" : "max-w-xl"}
             ${className}
-`
-          }
+          `}
         >
           {dismissable && (
             <Dialog.Close

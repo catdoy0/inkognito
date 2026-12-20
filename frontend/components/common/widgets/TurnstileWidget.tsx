@@ -24,7 +24,7 @@ export default function TurnstileWidget({
         onSuccess={onSuccess}
         onExpire={onExpire}
         onError={onError}
-        theme="auto"
+        options={{ theme: "auto" }}
       />
     </div>
   );

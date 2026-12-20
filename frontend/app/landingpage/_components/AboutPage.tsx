@@ -1,4 +1,4 @@
-import AboutCallToAction from "@/app/landingpage/_components/about/AboutCallToAction";
+import SignupBanner from "@/app/landingpage/_components/SignupBanner";
 import AboutDifferencesSection from "@/app/landingpage/_components/about/AboutDifferencesSection";
 import AboutHero from "@/app/landingpage/_components/about/AboutHero";
 import MissionVisionSection from "@/app/landingpage/_components/about/MissionVisionSection";
@@ -11,7 +11,7 @@ export default function AboutPage() {
       <MissionVisionSection />
       <OurStorySection />
       <AboutDifferencesSection />
-      <AboutCallToAction />
+      <SignupBanner />
     </>
   );
 }

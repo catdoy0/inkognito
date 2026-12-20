@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 
+import SignupBanner from "@/app/landingpage/_components/SignupBanner";
 import AvailabilityCard from "@/app/landingpage/_components/contact/AvailabilityCard";
 import ContactBackdrop from "@/app/landingpage/_components/contact/ContactBackdrop";
-import ContactCallToAction from "@/app/landingpage/_components/contact/ContactCallToAction";
 import ContactDetailsPanel from "@/app/landingpage/_components/contact/ContactDetailsPanel";
 import ContactMapIllustration from "@/app/landingpage/_components/contact/ContactMapIllustration";
 import ContactMessageForm from "@/app/landingpage/_components/contact/ContactMessageForm";
@@ -33,7 +33,7 @@ export default function ContactPage() {
           </div>
         </div>
       </section>
-      <ContactCallToAction />
+      <SignupBanner />
     </>
   );
 }
