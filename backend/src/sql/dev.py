@@ -5,13 +5,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, select
 
 from src.database import engine
-from src.models.enums import ColorMode, TransactionType
+from src.models.enums import ColorMode, PrinterStatus, TransactionType
 from src.models.paper_sizes import Paper_Sizes
 from src.models.print_prices import Print_Prices
+from src.models.printers import Printers
 from src.models.users import Users
 from src.models.wallet_transactions import Wallet_Transactions
 from src.modules.auth.passwords import hash_password
+from src.modules.printer_auth import generate_device_token, hash_device_token
 from src.schemas.dev import PaperSizeCreate, PrintPriceCreate
+from src.schemas.printers import PrinterCreateRequest
 
 _UNBOUNDED_UPPER = Decimal(101)
 
@@ -26,6 +29,84 @@ class DevValidationError(ValueError):
 
 class InsufficientCreditsError(ValueError):
     """Raised when a credit adjustment would make a balance negative."""
+
+
+def create_printer(data: PrinterCreateRequest) -> tuple[Printers, str]:
+    device_token = generate_device_token()
+    with Session(engine) as session:
+        printer = Printers(
+            name=data.name.strip(),
+            cups_printer_name=data.cups_printer_name.strip(),
+            manufacturer=data.manufacturer,
+            model=data.model,
+            device_token_hash=hash_device_token(device_token),
+        )
+        session.add(printer)
+        session.commit()
+        session.refresh(printer)
+        return printer, device_token
+
+
+def list_printers() -> list[Printers]:
+    with Session(engine) as session:
+        return list(session.exec(select(Printers).order_by(Printers.id)).all()) # type: ignore
+
+
+def get_printer(printer_id: int) -> Printers | None:
+    with Session(engine) as session:
+        return session.get(Printers, printer_id)
+
+
+def update_printer(printer_id: int, fields: dict) -> Printers | None:
+    with Session(engine) as session:
+        printer = session.get(Printers, printer_id)
+        if printer is None:
+            return None
+
+        for key, value in fields.items():
+            if key in {"name", "cups_printer_name", "is_active"} and value is None:
+                raise DevValidationError(f"{key} must not be null")
+            setattr(printer, key, value)
+
+        if "is_active" in fields:
+            if printer.is_active and printer.status == PrinterStatus.DISABLED:
+                printer.status = PrinterStatus.OFFLINE
+            elif not printer.is_active:
+                printer.status = PrinterStatus.DISABLED
+
+        printer.updated_at = datetime.now(timezone.utc)
+        session.add(printer)
+        session.commit()
+        session.refresh(printer)
+        return printer
+
+
+def deactivate_printer(printer_id: int) -> bool:
+    with Session(engine) as session:
+        printer = session.get(Printers, printer_id)
+        if printer is None:
+            return False
+        printer.is_active = False
+        printer.status = PrinterStatus.DISABLED
+        printer.updated_at = datetime.now(timezone.utc)
+        session.add(printer)
+        session.commit()
+        return True
+
+
+def rotate_printer_device_token(printer_id: int) -> tuple[Printers, str] | None:
+    with Session(engine) as session:
+        printer = session.get(Printers, printer_id)
+        if printer is None:
+            return None
+
+        device_token = generate_device_token()
+        printer.device_token_hash = hash_device_token(device_token)
+        printer.updated_at = datetime.now(timezone.utc)
+        session.add(printer)
+        session.commit()
+        session.refresh(printer)
+        return printer, device_token
 
 
 def list_paper_sizes() -> list[Paper_Sizes]:

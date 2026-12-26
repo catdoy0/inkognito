@@ -53,6 +53,15 @@ only in development:
 - `GET /dev/list_paper_sizes`, `POST /dev/create_paper_size`, `PATCH /dev/update_paper_size/{paper_size_id}`
 - `GET /dev/list_print_prices`, `POST /dev/create_print_price`, `PATCH /dev/update_print_price/{price_id}`, `DELETE /dev/delete_print_price/{price_id}`
 - `GET /dev/list_users`
+- `GET /dev/list_printers`, `GET /dev/get_printer/{printer_id}` — read printer
+  metadata (never the token or hash)
+- `POST /dev/create_printer` — create a printer and return its device token once;
+  the database stores only the token hash
+- `PATCH /dev/update_printer/{printer_id}` — update printer metadata or activation
+- `POST /dev/rotate_printer_device_token/{printer_id}` — invalidate the old token
+  and return a new one once
+- `DELETE /dev/delete_printer/{printer_id}` — deactivate the printer instead of
+  physically deleting its row, preserving print-request references
 - `POST /dev/change_user_password/{user_id}` — set a password for a user, including Google OAuth accounts created without one
 - `POST /dev/adjust_user_credits/{user_id}` — signed `amount_centavos` adjustment, recorded as a `Wallet_Transactions` `ADJUSTMENT`
 - `POST /dev/seed_defaults` — idempotently adds default paper sizes and print price bands when those tables are empty/missing
@@ -145,6 +154,18 @@ Cart endpoints (owner-authenticated with a registered bearer token):
   invalidates the previous unclaimed token and resets the 5-minute TTL. The database
   stores only the token's SHA-256 hash. A claimed/used request cannot be regenerated.
   Expiry is checked server-side against the stored `qr_expires_at`.
+- `POST /printers/claim_print_request` — printer-authenticated claim. Send
+  JSON `{"qr_token": "...", "device_token": "..."}`. On success,
+  it atomically changes the request to `PRINTING`, marks the QR claimed/used, deducts
+  the request total, records a `PRINT_PAYMENT` wallet transaction, and returns an
+  `application/zip` archive. The ZIP has a `manifest.json` with printer/request IDs,
+  paper and file settings, and total size, plus the original files under `files/`.
+  Invalid printer tokens return `401`; invalid QR tokens `404`; already-claimed or
+  changed requests `409`; expired QR tokens `410`; insufficient credits `402`.
+  File bytes are read from private storage; server storage paths are not exposed.
+  The database claim/debit commits before the ZIP response is sent, so an interrupted
+  download can leave a charged request in `PRINTING`; printer failure/refund recovery
+  is still deferred.
 - `GET /print-requests/wait_for_claim/{print_request_id}` — long-poll until the request
   is claimed, expires, changes status, or `timeout_seconds` (0–60, default 25) elapses.
   Returns `status`, `claimed`, `expired`, `timed_out`, and claim/printer metadata.
@@ -165,20 +186,36 @@ With `APP_ENV=development`, open Swagger at `http://localhost:8080/docs`:
    authorize using the returned `access_token`.
 2. Ensure the test user has enough credits with
    `POST /dev/adjust_user_credits/{user_id}`.
-3. Upload a file with `POST /print-requests/upload_file` and note the request `id`.
-4. Call `POST /print-requests/generate_qr/{print_request_id}` and copy `qr_token`.
-5. Encode that exact token string as a QR code on your phone (do not wrap it in JSON)
+3. Create a test printer with `POST /dev/create_printer`; save the returned
+   `device_token` because it is shown only once. If it is lost, call
+   `POST /dev/rotate_printer_device_token/{printer_id}` to invalidate it and get a
+   replacement.
+4. Upload a file with `POST /print-requests/upload_file` and note the request `id`.
+5. Call `POST /print-requests/generate_qr/{print_request_id}` and copy `qr_token`.
+6. Encode that exact token string as a QR code on your phone (do not wrap it in JSON)
    and point the kiosk camera at it.
-6. Open a second request to `GET /print-requests/wait_for_claim/{print_request_id}`.
-   Until the kiosk claim endpoint resolves the request, it returns `timed_out: true`
-   after the requested timeout. If the QR expires unused, it returns `expired: true`
-   with `status: DRAFT` and clears the QR so the cart can be edited/regenerated.
+7. Open `GET /print-requests/wait_for_claim/{print_request_id}` in another request,
+   then claim from the kiosk using `POST /printers/claim_print_request` with JSON
+   `{"qr_token": "<scanned token>", "device_token": "<saved printer token>"}`.
+   The response is a ZIP;
+   inspect `manifest.json` and the included print files. The long-poll reports the
+   request as claimed. If the QR expires unused, it returns `expired: true` with
+   `status: DRAFT` and clears the QR so it can be regenerated.
 
 Example long-poll from a terminal:
 
 ```sh
 curl -N -H "Authorization: Bearer $ACCESS_TOKEN" \
   "http://localhost:8080/print-requests/wait_for_claim/1?timeout_seconds=25"
+```
+
+Example printer claim:
+
+```sh
+curl -o print-request.zip \
+  -H "Content-Type: application/json" \
+  -d "{\"qr_token\":\"<scanned-token>\",\"device_token\":\"$PRINTER_DEVICE_TOKEN\"}" \
+  http://localhost:8080/printers/claim_print_request
 ```
 
 Run the test suite with:

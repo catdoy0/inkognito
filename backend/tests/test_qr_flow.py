@@ -1,9 +1,11 @@
+import json
 import threading
 import time
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from io import BytesIO
 from types import SimpleNamespace
+from zipfile import ZipFile
 
 import pytest
 from fastapi import FastAPI
@@ -13,16 +15,26 @@ from sqlmodel import Session, SQLModel, create_engine, select
 
 import src.models  # noqa: F401
 from src.database import get_session
-from src.models.enums import ColorMode, PrintRequestStatus, UserRole
+from src.models.enums import (
+    ColorMode,
+    PrinterStatus,
+    PrintRequestStatus,
+    TransactionType,
+    UserRole,
+)
 from src.models.file_records import File_Records
 from src.models.paper_sizes import Paper_Sizes
+from src.models.printers import Printers
 from src.models.print_prices import Print_Prices
 from src.models.print_requests import Print_Requests
 from src.models.users import Users
+from src.models.wallet_transactions import Wallet_Transactions
 from src.modules import storage
 from src.modules.auth.dependencies import require_registered_user
+from src.modules.printer_auth import hash_device_token
 from src.modules.qr import hash_qr_token
 from src.routes import print_requests as print_request_routes
+from src.routes.printers import router as printers_router
 from src.routes.print_requests import router as print_requests_router
 
 
@@ -52,6 +64,13 @@ def qr_env(tmp_path, monkeypatch):
             role=UserRole.USER,
             credits_centavos=5000,
         )
+        printer_token = "test-printer-device-token"
+        printer = Printers(
+            name="Test kiosk",
+            cups_printer_name="Test_CUPS",
+            device_token_hash=hash_device_token(printer_token),
+            status=PrinterStatus.ONLINE,
+        )
         paper = Paper_Sizes(
             name="US Letter",
             price_increase_centavos=0,
@@ -59,7 +78,7 @@ def qr_env(tmp_path, monkeypatch):
             height_in=Decimal("11.00"),
             is_active=True,
         )
-        session.add_all([user1, user2, paper])
+        session.add_all([user1, user2, printer, paper])
         session.flush()
         session.add_all(
             [
@@ -84,12 +103,15 @@ def qr_env(tmp_path, monkeypatch):
             engine=engine,
             user1_id=user1.id,
             user2_id=user2.id,
+            printer_id=printer.id,
+            printer_token=printer_token,
             paper_id=paper.id,
         )
 
     state = {"user_id": ids.user1_id}
     app = FastAPI()
     app.include_router(print_requests_router)
+    app.include_router(printers_router)
 
     def override_get_session():
         with Session(engine) as session:
@@ -128,6 +150,14 @@ def _upload_png(
     )
     assert response.status_code == 201
     return response.json()
+
+
+def _claim_print_request(qr_env, qr_token: str, printer_token: str | None = None):
+    token = printer_token or qr_env.printer_token
+    return qr_env.client.post(
+        "/printers/claim_print_request",
+        json={"qr_token": qr_token, "device_token": token},
+    )
 
 
 def test_generate_qr_requires_draft_files_credits_and_owner(qr_env):
@@ -418,6 +448,109 @@ def test_claimed_ready_request_cannot_be_reopened(qr_env):
     assert regenerate_claimed.json()["detail"] == (
         "QR code has already been claimed or is invalid"
     )
+
+
+def test_printer_claim_authenticates_debits_once_and_returns_print_archive(qr_env):
+    first_bytes = _png_bytes((255, 255, 255))
+    second_bytes = _png_bytes((0, 0, 0))
+    uploaded = _upload_png(qr_env, (255, 255, 255))
+    request_id = uploaded["id"]
+    appended = _upload_png(qr_env, (0, 0, 0), print_request_id=request_id)
+    assert len(appended["files"]) == 2
+
+    generated = qr_env.client.post(f"/print-requests/generate_qr/{request_id}")
+    assert generated.status_code == 200
+    qr_token = generated.json()["qr_token"]
+
+    claimed = _claim_print_request(qr_env, qr_token)
+    assert claimed.status_code == 200
+    assert claimed.headers["content-type"] == "application/zip"
+    assert claimed.headers["x-print-request-id"] == str(request_id)
+    assert claimed.headers["x-printer-id"] == str(qr_env.printer_id)
+
+    with ZipFile(BytesIO(claimed.content)) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+        assert manifest["print_request_id"] == request_id
+        assert manifest["printer_id"] == qr_env.printer_id
+        assert manifest["total_cost_centavos"] == 3000
+        assert manifest["total_file_size_bytes"] == len(first_bytes) + len(second_bytes)
+        assert len(manifest["files"]) == 2
+        for entry, expected_bytes in zip(
+            manifest["files"],
+            (first_bytes, second_bytes),
+            strict=True,
+        ):
+            assert archive.read(entry["archive_path"]) == expected_bytes
+            assert entry["copies"] == 1
+            assert entry["color_mode"] == ColorMode.COLOR.value
+
+    with Session(qr_env.engine) as session:
+        record = session.get(Print_Requests, request_id)
+        assert record is not None
+        assert record.status == PrintRequestStatus.PRINTING
+        assert record.qr_claimed_at is not None
+        assert record.qr_used_at is not None
+        assert record.claimed_by_printer_id == qr_env.printer_id
+
+        user = session.get(Users, qr_env.user1_id)
+        assert user is not None
+        assert user.credits_centavos == 2000
+
+        transactions = session.exec(
+            select(Wallet_Transactions).where(
+                Wallet_Transactions.print_requests_id == request_id
+            )
+        ).all()
+        assert len(transactions) == 1
+        assert transactions[0].amount_centavos == -3000
+        assert transactions[0].transaction_type == TransactionType.PRINT_PAYMENT
+
+    duplicate_claim = _claim_print_request(qr_env, qr_token)
+    assert duplicate_claim.status_code == 409
+
+
+def test_printer_claim_rejects_bad_auth_qr_expiry_and_insufficient_credits(qr_env):
+    uploaded = _upload_png(qr_env, (255, 255, 255))
+    request_id = uploaded["id"]
+    generated = qr_env.client.post(f"/print-requests/generate_qr/{request_id}")
+    qr_token = generated.json()["qr_token"]
+
+    no_auth = qr_env.client.post(
+        "/printers/claim_print_request",
+        json={"qr_token": qr_token},
+    )
+    assert no_auth.status_code == 422
+    bad_printer = _claim_print_request(qr_env, qr_token, "x" * 43)
+    assert bad_printer.status_code == 401
+    bad_qr = _claim_print_request(qr_env, "not-a-valid-qr-token")
+    assert bad_qr.status_code == 404
+
+    with Session(qr_env.engine) as session:
+        user = session.get(Users, qr_env.user1_id)
+        assert user is not None
+        user.credits_centavos = 1000
+        session.add(user)
+        session.commit()
+
+    insufficient = _claim_print_request(qr_env, qr_token)
+    assert insufficient.status_code == 402
+    with Session(qr_env.engine) as session:
+        record = session.get(Print_Requests, request_id)
+        assert record is not None
+        assert record.status == PrintRequestStatus.READY
+        assert record.qr_claimed_at is None
+        assert session.exec(select(Wallet_Transactions)).all() == []
+
+        record.qr_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+        session.add(record)
+        session.commit()
+
+    expired = _claim_print_request(qr_env, qr_token)
+    assert expired.status_code == 410
+    with Session(qr_env.engine) as session:
+        user = session.get(Users, qr_env.user1_id)
+        assert user is not None
+        assert user.credits_centavos == 1000
 
 
 def test_wait_for_claim_handles_timeout_claim_and_expiry(qr_env, monkeypatch):

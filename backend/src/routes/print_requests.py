@@ -18,6 +18,7 @@ from fastapi import (
 )
 from sqlmodel import Session, select
 
+from src.config import MAX_PRINT_REQUEST_SIZE_BYTES
 from src.database import get_session
 from src.models.enums import ColorMode, FileStatus, PrintRequestStatus
 from src.models.file_records import File_Records
@@ -59,7 +60,6 @@ QR_CODE_TTL_SECONDS = 5 * 60
 LONG_POLL_TIMEOUT_SECONDS = 25
 LONG_POLL_MAX_TIMEOUT_SECONDS = 60
 LONG_POLL_POLL_INTERVAL_SECONDS = 0.25
-MAX_PRINT_REQUEST_SIZE_BYTES = 25 * 1024 * 1024
 
 
 def _get_owned_request_or_404(

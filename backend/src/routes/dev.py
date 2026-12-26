@@ -31,6 +31,13 @@ from src.schemas.dev import (
     PrintPriceRead,
     PrintPriceUpdate,
 )
+from src.schemas.printers import (
+    PrinterCreateRequest,
+    PrinterProvisionResponse,
+    PrinterRead,
+    PrinterTokenRotateResponse,
+    PrinterUpdateRequest,
+)
 from src.sql import dev as dev_sql
 from src.sql.dev import (
     DevConflictError,
@@ -44,6 +51,92 @@ router = APIRouter(tags=["dev"])
 def _ensure_development_mode() -> None:
     if not IS_DEVELOPMENT:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+
+
+@router.post(
+    "/create_printer",
+    response_model=PrinterProvisionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_printer(data: PrinterCreateRequest) -> PrinterProvisionResponse:
+    """Development-only provisioning; the raw device token is returned once."""
+    _ensure_development_mode()
+    printer, device_token = dev_sql.create_printer(data)
+    return PrinterProvisionResponse(
+        printer_id=printer.id or 0,
+        name=printer.name,
+        cups_printer_name=printer.cups_printer_name,
+        device_token=device_token,
+    )
+
+
+@router.get("/list_printers", response_model=list[PrinterRead])
+def list_printers() -> list:
+    _ensure_development_mode()
+    return dev_sql.list_printers()
+
+
+@router.get("/get_printer/{printer_id}", response_model=PrinterRead)
+def get_printer(printer_id: int) -> PrinterRead:
+    _ensure_development_mode()
+    printer = dev_sql.get_printer(printer_id)
+    if printer is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Printer not found",
+        )
+    return printer # type: ignore
+
+
+@router.patch("/update_printer/{printer_id}", response_model=PrinterRead)
+def update_printer(printer_id: int, data: PrinterUpdateRequest) -> PrinterRead:
+    _ensure_development_mode()
+    try:
+        printer = dev_sql.update_printer(
+            printer_id,
+            data.model_dump(exclude_unset=True),
+        )
+    except DevValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+    if printer is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Printer not found",
+        )
+    return printer # type: ignore
+
+
+@router.delete("/delete_printer/{printer_id}")
+def delete_printer(printer_id: int) -> dict[str, str]:
+    _ensure_development_mode()
+    if not dev_sql.deactivate_printer(printer_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Printer not found",
+        )
+    return {"message": "Printer deactivated"}
+
+
+@router.post(
+    "/rotate_printer_device_token/{printer_id}",
+    response_model=PrinterTokenRotateResponse,
+)
+def rotate_printer_device_token(printer_id: int) -> PrinterTokenRotateResponse:
+    _ensure_development_mode()
+    result = dev_sql.rotate_printer_device_token(printer_id)
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Printer not found",
+        )
+    printer, device_token = result
+    return PrinterTokenRotateResponse(
+        printer_id=printer.id or printer_id,
+        device_token=device_token,
+    )
 
 
 @router.get("/list_paper_sizes", response_model=list[PaperSizeRead])
@@ -238,7 +331,7 @@ def preview_pricing(
             paper_size = session.exec(
                 select(Paper_Sizes)
                 .where(Paper_Sizes.is_active == True)  # noqa: E712
-                .order_by(Paper_Sizes.id)
+                .order_by(Paper_Sizes.id) # type: ignore
             ).first()
         else:
             paper_size = session.get(Paper_Sizes, paper_size_id)

@@ -10,6 +10,7 @@ from src.database import assert_database_ready, ensure_default_super_admin
 from src.routes.auth import router as auth_router
 from src.routes.dev import router as dev_router
 from src.routes.paper_sizes import router as paper_sizes_router
+from src.routes.printers import router as printers_router
 from src.routes.print_requests import router as print_requests_router
 
 # from src.routes.payments import router as payments_router
@@ -58,6 +59,7 @@ app.add_middleware(
 app.include_router(auth_router, prefix="/auth")
 app.include_router(print_requests_router)
 app.include_router(paper_sizes_router)
+app.include_router(printers_router)
 if IS_DEVELOPMENT:
     app.include_router(dev_router, prefix="/dev")
 # app.include_router(payments_router, prefix="/payments")

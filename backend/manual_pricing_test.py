@@ -10,6 +10,7 @@ Edit the configuration block below to try different prices, paper sizes, copies,
 DPI, page limits, color modes, or per-file overrides.
 """
 
+import time
 from decimal import Decimal
 from pathlib import Path
 
@@ -184,6 +185,8 @@ def main() -> None:
     grand_centavos = 0
     errors = 0
 
+    start = time.perf_counter()
+
     for path in files:
         color_mode = FILE_COLOR_MODES.get(path.name, DEFAULT_COLOR_MODE)
         copies = FILE_COPIES.get(path.name, COPIES)
@@ -262,6 +265,9 @@ def main() -> None:
         grand_centavos += pricing.subtotal_cost_centavos
         print("-" * 72)
 
+    end = time.perf_counter()
+    elapsed = end - start
+
     grand_coverage = (
         Decimal(grand_total_ink) * Decimal(100) / Decimal(grand_max_ink)
         if grand_max_ink
@@ -276,6 +282,9 @@ def main() -> None:
     )
     print(
         f"  Total cost: {grand_centavos:,} centavos ({_pesos(grand_centavos)})"
+    )
+    print(
+        f"  Elapsed time: {elapsed:.4f} seconds)"
     )
 
 
