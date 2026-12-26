@@ -71,6 +71,16 @@ TURNSTILE_SECRET_KEY = os.getenv("TURNSTILE_SECRET_KEY")
 APP_ENV = os.getenv("APP_ENV", "production").strip().lower()
 IS_DEVELOPMENT = APP_ENV == "development"
 
+PRICING_DPI = int(os.getenv("PRICING_DPI", "67"))
+PRICING_MAX_PAGES = int(os.getenv("PRICING_MAX_PAGES", "20"))
+
+_BACKEND_DIR = Path(__file__).resolve().parents[1]
+_storage_dir_env = os.getenv("FILE_STORAGE_DIR", "uploads").strip() or "uploads"
+_storage_dir = Path(_storage_dir_env).expanduser()
+if not _storage_dir.is_absolute():
+    _storage_dir = _BACKEND_DIR / _storage_dir
+FILE_STORAGE_DIR = _storage_dir.resolve()
+
 CORS_ORIGINS = [
     origin.strip()
     for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
@@ -92,6 +102,10 @@ AUTH_COOKIE_OPTIONS = {
 def validate_config():
     if APP_ENV not in {"development", "production"}:
         raise RuntimeError("APP_ENV must be 'development' or 'production'")
+    if PRICING_DPI <= 0:
+        raise RuntimeError("PRICING_DPI must be a positive integer")
+    if PRICING_MAX_PAGES <= 0:
+        raise RuntimeError("PRICING_MAX_PAGES must be a positive integer")
 
     required = {
         "DATABASE_URL": DATABASE_URL,

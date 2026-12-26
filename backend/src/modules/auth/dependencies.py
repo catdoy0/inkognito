@@ -3,7 +3,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWTError
 
-from src.config import TURNSTILE_SECRET_KEY
+from src.config import IS_DEVELOPMENT, TURNSTILE_SECRET_KEY
 from src.models.users import UserRole, Users
 from src.modules.auth.tokens import decode_access_token
 from src.sql import auth as auth_sql
@@ -59,6 +59,17 @@ async def verify_turnstile_token(token: str, remote_ip: str | None = None) -> No
     Verify a Cloudflare Turnstile token.
     Raises 403 on invalid token, 503 if Cloudflare is unreachable.
     """
+    if IS_DEVELOPMENT:
+        return
+
+    secret = (TURNSTILE_SECRET_KEY or "").strip()
+
+    if not secret:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Turnstile is not configured",
+        )
+
     async with httpx.AsyncClient(timeout=5.0) as client:
         try:
             response = await client.post(

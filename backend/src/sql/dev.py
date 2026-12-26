@@ -10,6 +10,7 @@ from src.models.paper_sizes import Paper_Sizes
 from src.models.print_prices import Print_Prices
 from src.models.users import Users
 from src.models.wallet_transactions import Wallet_Transactions
+from src.modules.auth.passwords import hash_password
 from src.schemas.dev import PaperSizeCreate, PrintPriceCreate
 
 _UNBOUNDED_UPPER = Decimal(101)
@@ -214,6 +215,19 @@ def list_users() -> list[Users]:
         return list(session.exec(select(Users).order_by(Users.id)).all()) # type: ignore
 
 
+def set_user_password(user_id: int, new_password: str) -> Users | None:
+    with Session(engine) as session:
+        user = session.get(Users, user_id)
+        if user is None:
+            return None
+        user.password_hash = hash_password(new_password)
+        user.updated_at = datetime.now(timezone.utc)
+        session.add(user)
+        session.commit()
+        session.refresh(user)
+        return user
+
+
 def adjust_user_credits(
     user_id: int,
     amount_centavos: int,
@@ -262,7 +276,7 @@ _DEFAULT_PAPER_SIZES = (
         "price_increase_centavos": 0,
         "width_in": Decimal("8.27"),
         "height_in": Decimal("11.69"),
-        "is_active": True,
+        "is_active": False,
     },
 )
 

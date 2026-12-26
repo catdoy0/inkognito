@@ -44,12 +44,68 @@ Swagger/OpenAPI and the `/dev` routes are disabled.
 In development mode, Swagger is available at `/docs` and these routes are mounted
 only in development:
 
-- `GET/POST /dev/paper-sizes`, `PATCH /dev/paper-sizes/{id}`
-- `GET/POST /dev/print-prices`, `PATCH/DELETE /dev/print-prices/{id}`
-- `GET /dev/users`
-- `POST /dev/users/{id}/credits` — signed `amount_centavos` adjustment, recorded as a `Wallet_Transactions` `ADJUSTMENT`
-- `POST /dev/seed` — idempotently adds default paper sizes and print price bands when those tables are empty/missing
+- `GET /dev/list_paper_sizes`, `POST /dev/create_paper_size`, `PATCH /dev/update_paper_size/{paper_size_id}`
+- `GET /dev/list_print_prices`, `POST /dev/create_print_price`, `PATCH /dev/update_print_price/{price_id}`, `DELETE /dev/delete_print_price/{price_id}`
+- `GET /dev/list_users`
+- `POST /dev/change_user_password/{user_id}` — set a password for a user, including Google OAuth accounts created without one
+- `POST /dev/adjust_user_credits/{user_id}` — signed `amount_centavos` adjustment, recorded as a `Wallet_Transactions` `ADJUSTMENT`
+- `POST /dev/seed_defaults` — idempotently adds default paper sizes and print price bands when those tables are empty/missing
+- `POST /dev/preview_pricing` — multipart pricing preview
 
 Print price bands are stored per `color_mode` and coverage range (`min_coverage`
 inclusive, `max_coverage` exclusive; `max_coverage=null` is open-ended). Overlapping
 bands for the same color mode are rejected.
+
+
+## Pricing service
+
+`src/modules/pricing` analyzes uploads and calculates per-page pricing:
+
+- Supported formats for pricing: PDF (rendered page-by-page with PyMuPDF), PNG, and JPEG.
+- PDF rendering uses `PRICING_DPI` (default `67`) and enforces `PRICING_MAX_PAGES`
+  (default `20`).
+- Each page is analyzed individually:
+  - B&W: `coverage = (pixels * 255 - sum(L)) / (pixels * 255) * 100`
+  - Color: `coverage = sum(C + M + Y + K) / (pixels * 4 * 255) * 100`
+- Coverage is looked up in active `Print_Prices` bands for the file's `color_mode`.
+- Per-page price = matching band price per page + `Paper_Sizes.price_increase_centavos`;
+  file subtotal = sum of per-page prices × copies.
+
+## Uploads and cart
+
+Uploaded files are stored on disk under `FILE_STORAGE_DIR` (default: `backend/uploads`);
+relative paths are resolved from the `backend/` directory. `File_Records` stores the
+original filename, detected type/MIME, file size, copy settings, page count, and
+priced subtotal. Internal storage paths are never returned by the API.
+
+Cart endpoints (owner-authenticated with a registered bearer token):
+
+- `GET /paper_sizes` — public list of active paper sizes
+- `GET /print-requests/list_print_requests` — list the signed-in user's requests; optional `?status=DRAFT`
+- `GET /print-requests/get_print_request/{print_request_id}` — get one request with active files and total
+- `POST /print-requests/upload_file` — multipart upload for immediate
+  verification/pricing/storage; creates a `DRAFT` when `print_request_id` is omitted,
+  or appends to the caller's existing draft when supplied. Fields:
+  - `file`: PDF, PNG, or JPEG
+  - `print_request_id`: optional existing draft request id
+  - `paper_size_id`: optional; defaults to the first active paper size
+  - `color_mode`: `BLACK_AND_WHITE` or `COLOR` (default `COLOR`)
+  - `copies`: integer ≥ 1 (default `1`)
+
+  The file is validated, priced, and stored immediately before the request
+  succeeds, then added to `File_Records` and summed into
+  `Print_Requests.total_cost_centavos`. A failed upload does not create a draft.
+- `PATCH /print-requests/update_print_request_file/{print_request_id}/{file_id}` — update `copies`, `color_mode`, or
+  `paper_size_id` as JSON and reprice from the stored upload
+- `DELETE /print-requests/delete_print_request_file/{print_request_id}/{file_id}` — soft-delete the record, remove the
+  stored file, and recalculate the request total
+
+Only `DRAFT` requests can be modified. Missing/unsupported/corrupt files return `400`,
+oversized-page PDFs return `413`, invalid pricing/paper settings return `422`, and
+requests outside the user's ownership return `404`.
+
+Run the test suite with:
+
+```sh
+uv run pytest -q
+```

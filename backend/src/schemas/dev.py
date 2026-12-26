@@ -5,6 +5,7 @@ from typing import Self
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from src.models.enums import ColorMode, UserRole
+from src.schemas.paper_sizes import PaperSizeRead
 
 
 class PaperSizeCreate(BaseModel):
@@ -39,17 +40,6 @@ class PaperSizeUpdate(BaseModel):
         if not cleaned:
             raise ValueError("name must not be blank")
         return cleaned
-
-
-class PaperSizeRead(BaseModel):
-    model_config = {"from_attributes": True}
-
-    id: int
-    name: str
-    price_increase_centavos: int
-    width_in: Decimal
-    height_in: Decimal
-    is_active: bool
 
 
 class PrintPriceCreate(BaseModel):
@@ -119,6 +109,42 @@ class CreditAdjustmentResponse(BaseModel):
     description: str | None = None
 
 
+class DevPasswordChangeRequest(BaseModel):
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def password_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("new_password must not be blank")
+        return value
+
+
+class DevPasswordChangeResponse(BaseModel):
+    user_id: int
+    email: str
+    message: str = "Password updated"
+
+
 class DevSeedResponse(BaseModel):
     paper_sizes_created: int
     print_prices_created: int
+
+
+class PricingPreviewPage(BaseModel):
+    page_number: int
+    coverage_percent: Decimal
+    price_band_id: int | None
+    base_price_per_page_centavos: int
+    paper_increase_centavos: int
+    page_price_centavos: int
+
+
+class PricingPreviewResponse(BaseModel):
+    filename: str | None
+    color_mode: ColorMode
+    paper_size_id: int
+    copies: int
+    page_count: int
+    subtotal_cost_centavos: int
+    pages: list[PricingPreviewPage]
