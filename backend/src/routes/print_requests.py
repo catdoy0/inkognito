@@ -1,5 +1,8 @@
+import filecmp
 import logging
-from datetime import datetime, timezone
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
 
 from fastapi import (
     APIRouter,
@@ -43,6 +46,10 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/print-requests", tags=["print requests"])
 
+# Content-based duplicate check within the user's current draft cart.
+# Set to False if scanning many stored files becomes a bottleneck.
+CHECK_FOR_DUPLICATE_FILES = True
+
 
 def _get_owned_request_or_404(
     session: Session,
@@ -77,7 +84,7 @@ def _get_paper_size_or_404(
     if paper_size_id is None:
         paper_size = session.exec(
             select(Paper_Sizes)
-            .where(Paper_Sizes.is_active == True)  # noqa: E712
+            .where(Paper_Sizes.is_active == True)
             .order_by(Paper_Sizes.id)  # type: ignore[arg-type]
         ).first()
         if paper_size is None:
@@ -106,7 +113,7 @@ def _load_price_bands(session: Session, color_mode: ColorMode) -> list[Print_Pri
         session.exec(
             select(Print_Prices).where(
                 Print_Prices.color_mode == color_mode,
-                Print_Prices.is_active == True,  # noqa: E712
+                Print_Prices.is_active == True, 
             )
         ).all()
     )
@@ -191,6 +198,43 @@ def _serialize_request(session: Session, print_request: Print_Requests) -> Print
         updated_at=print_request.updated_at,
         files=[FileRecordRead.model_validate(file_record) for file_record in files],
     )
+
+
+def _has_duplicate_file_in_request(
+    session: Session,
+    print_request: Print_Requests,
+    data: bytes,
+) -> bool:
+    if not CHECK_FOR_DUPLICATE_FILES or print_request.id is None:
+        return False
+
+    existing_files = print_request_sql.list_active_files(session, print_request.id)
+    if not existing_files:
+        return False
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        incoming_path = Path(temp_dir) / "upload"
+        incoming_path.write_bytes(data)
+
+        for existing_file in existing_files:
+            if existing_file.file_size is not None and existing_file.file_size != len(data):
+                continue
+            if not existing_file.file_path:
+                continue
+            try:
+                existing_path = storage.resolve_stored_path(existing_file.file_path)
+                if existing_path.is_file() and filecmp.cmp(
+                    incoming_path,
+                    existing_path,
+                    shallow=False,
+                ):
+                    return True
+            except (OSError, storage.StorageError):
+                logger.warning(
+                    "Could not compare duplicate candidate for file record %s",
+                    existing_file.id,
+                )
+    return False
 
 
 def _prepare_upload(
@@ -281,9 +325,9 @@ def _persist_upload(
 
 @router.get("/list_print_requests", response_model=list[PrintRequestRead])
 def list_print_requests(
-    request_status: PrintRequestStatus | None = Query(default=None, alias="status"),
-    user: Users = Depends(require_registered_user),
-    session: Session = Depends(get_session),
+    request_status: PrintRequestStatus | None = Query(default=None, alias="status"),  # noqa: B008
+    user: Users = Depends(require_registered_user),  # noqa: B008
+    session: Session = Depends(get_session),  # noqa: B008
 ) -> list[PrintRequestRead]:
     requests = print_request_sql.list_requests_for_user(
         session,
@@ -296,8 +340,8 @@ def list_print_requests(
 @router.get("/get_print_request/{print_request_id}", response_model=PrintRequestRead)
 def get_print_request(
     print_request_id: int,
-    user: Users = Depends(require_registered_user),
-    session: Session = Depends(get_session),
+    user: Users = Depends(require_registered_user),  # noqa: B008
+    session: Session = Depends(get_session),  # noqa: B008
 ) -> PrintRequestRead:
     print_request = _get_owned_request_or_404(session, print_request_id, user.id or 0)
     return _serialize_request(session, print_request)
@@ -309,20 +353,20 @@ def get_print_request(
     status_code=status.HTTP_201_CREATED,
 )
 def upload_file(
-    file: UploadFile = File(...),
+    file: UploadFile = File(...),  # noqa: B008
     print_request_id: int | None = Form(default=None),
     paper_size_id: int | None = Form(default=None),
-    color_mode: ColorMode = Form(default=ColorMode.COLOR),
+    color_mode: ColorMode = Form(default=ColorMode.COLOR),  # noqa: B008
     copies: int = Form(default=1, ge=1),
-    user: Users = Depends(require_registered_user),
-    session: Session = Depends(get_session),
+    user: Users = Depends(require_registered_user),  # noqa: B008
+    session: Session = Depends(get_session),  # noqa: B008
 ) -> PrintRequestRead:
     """
     Verify, price, and store a file immediately.
 
-    Creates a new DRAFT cart when `print_request_id` is omitted; otherwise appends
-    the file to the caller's existing draft cart. `paper_size_id` defaults to the
-    first active paper size.
+    Uses the caller's existing draft when `print_request_id` is omitted (creating
+    one only if none exists), or appends to the specified draft. `paper_size_id`
+    defaults to the first active paper size.
     """
     if print_request_id is not None:
         print_request = _get_owned_request_or_404(
@@ -332,13 +376,24 @@ def upload_file(
         )
         _ensure_draft(print_request)
     else:
-        print_request = Print_Requests(
-            user_id=user.id or 0,
-            status=PrintRequestStatus.DRAFT,
-            total_cost_centavos=0,
+        print_request = print_request_sql.get_draft_request_for_user(
+            session,
+            user.id or 0,
         )
+        if print_request is None:
+            print_request = Print_Requests(
+                user_id=user.id or 0,
+                status=PrintRequestStatus.DRAFT,
+                total_cost_centavos=0,
+            )
 
     data = file.file.read()
+    if _has_duplicate_file_in_request(session, print_request, data):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An identical file is already in this print request",
+        )
+
     paper_size, pricing, metadata = _prepare_upload(
         session,
         data,
@@ -367,8 +422,8 @@ def update_print_request_file(
     print_request_id: int,
     file_id: int,
     data: FileRecordUpdate,
-    user: Users = Depends(require_registered_user),
-    session: Session = Depends(get_session),
+    user: Users = Depends(require_registered_user),  # noqa: B008
+    session: Session = Depends(get_session),  # noqa: B008
 ) -> PrintRequestRead:
     """Update a cart file's options and reprice it from the stored upload."""
     print_request = _get_owned_request_or_404(
@@ -435,8 +490,8 @@ def update_print_request_file(
 def delete_print_request_file(
     print_request_id: int,
     file_id: int,
-    user: Users = Depends(require_registered_user),
-    session: Session = Depends(get_session),
+    user: Users = Depends(require_registered_user),  # noqa: B008
+    session: Session = Depends(get_session),  # noqa: B008
 ) -> PrintRequestRead:
     """Soft-delete a cart file, update the cart total, and remove its stored bytes."""
     print_request = _get_owned_request_or_404(
@@ -458,7 +513,7 @@ def delete_print_request_file(
         )
 
     file_record.status = FileStatus.DELETED
-    file_record.deleted_at = datetime.now(timezone.utc)
+    file_record.deleted_at = datetime.now(UTC)
     session.add(file_record)
     print_request_sql.recalculate_request_total(session, print_request)
     session.commit()

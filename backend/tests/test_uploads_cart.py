@@ -1,5 +1,7 @@
+from datetime import datetime
 from decimal import Decimal
 from io import BytesIO
+from pathlib import Path
 from types import SimpleNamespace
 
 import pymupdf
@@ -26,6 +28,7 @@ from src.models.print_requests import Print_Requests
 from src.models.users import Users
 from src.modules import storage
 from src.modules.auth.dependencies import require_registered_user
+from src.routes import print_requests as print_request_routes
 from src.routes.paper_sizes import router as paper_sizes_router
 from src.routes.print_requests import router as print_requests_router
 
@@ -306,6 +309,91 @@ def test_upload_can_create_draft_and_append_in_one_request(cart_env):
         assert len(session.exec(select(File_Records)).all()) == 2
 
 
+def test_upload_reuses_single_draft_and_allows_duplicate_filenames(cart_env):
+    client = cart_env.client
+
+    first = client.post(
+        "/print-requests/upload_file",
+        files={"file": ("same.png", _png_bytes((255, 255, 255)), "image/png")},
+    )
+    assert first.status_code == 201
+    first_body = first.json()
+    request_id = first_body["id"]
+
+    second = client.post(
+        "/print-requests/upload_file",
+        files={"file": ("same.png", _png_bytes((0, 0, 0)), "image/png")},
+    )
+    assert second.status_code == 201
+    second_body = second.json()
+    assert second_body["id"] == request_id
+
+    third = client.post(
+        "/print-requests/upload_file",
+        files={"file": ("same.png", _png_bytes((128, 128, 128)), "image/png")},
+    )
+    assert third.status_code == 201
+    third_body = third.json()
+    assert third_body["id"] == request_id
+    assert [item["original_filename"] for item in third_body["files"]] == [
+        "same.png",
+        "same.png",
+        "same.png",
+    ]
+
+    with Session(cart_env.engine) as session:
+        assert len(session.exec(select(Print_Requests)).all()) == 1
+        records = session.exec(select(File_Records).order_by(File_Records.id)).all()  # type: ignore[arg-type]
+        assert len(records) == 3
+        paths = [record.file_path for record in records]
+        assert all(paths)
+        assert len(set(paths)) == 3
+        assert all((cart_env.storage_dir / path).is_file() for path in paths if path)
+
+
+def test_duplicate_file_content_is_rejected_unless_disabled(cart_env, monkeypatch):
+    client = cart_env.client
+    black_png = _png_bytes((0, 0, 0))
+
+    first = client.post(
+        "/print-requests/upload_file",
+        files={"file": ("first.png", black_png, "image/png")},
+    )
+    assert first.status_code == 201
+    first_body = first.json()
+    request_id = first_body["id"]
+    original_total = first_body["total_cost_centavos"]
+
+    duplicate = client.post(
+        "/print-requests/upload_file",
+        files={"file": ("second.png", black_png, "image/png")},
+    )
+    assert duplicate.status_code == 409
+    assert duplicate.json()["detail"] == (
+        "An identical file is already in this print request"
+    )
+
+    with Session(cart_env.engine) as session:
+        assert len(session.exec(select(Print_Requests)).all()) == 1
+        assert len(session.exec(select(File_Records)).all()) == 1
+        print_request = session.get(Print_Requests, request_id)
+        assert print_request is not None
+        assert print_request.total_cost_centavos == original_total
+    assert len([path for path in cart_env.storage_dir.rglob("*") if path.is_file()]) == 1
+
+    monkeypatch.setattr(print_request_routes, "CHECK_FOR_DUPLICATE_FILES", False)
+    allowed = client.post(
+        "/print-requests/upload_file",
+        files={"file": ("third.png", black_png, "image/png")},
+    )
+    assert allowed.status_code == 201
+    allowed_body = allowed.json()
+    assert allowed_body["id"] == request_id
+    assert len(allowed_body["files"]) == 2
+    assert allowed_body["total_cost_centavos"] == original_total * 2
+    assert len([path for path in cart_env.storage_dir.rglob("*") if path.is_file()]) == 2
+
+
 def test_upload_pdf_and_keep_its_metadata(cart_env):
     client = cart_env.client
     pdf = _pdf_bytes(page_count=2)
@@ -332,6 +420,9 @@ def test_upload_pdf_and_keep_its_metadata(cart_env):
         assert record is not None
         assert record.file_path is not None
         assert record.file_path.endswith(".pdf")
+        timestamp, uuid_part = Path(record.file_path).stem.split("_", 1)
+        datetime.strptime(timestamp, "%Y%m%dT%H%M%SZ")
+        assert len(uuid_part) == 32
         assert (cart_env.storage_dir / record.file_path).read_bytes() == pdf
 
 

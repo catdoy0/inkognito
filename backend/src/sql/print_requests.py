@@ -19,6 +19,20 @@ def list_requests_for_user(
     return list(session.exec(statement).all())
 
 
+def get_draft_request_for_user(
+    session: Session,
+    user_id: int,
+) -> Print_Requests | None:
+    return session.exec(
+        select(Print_Requests)
+        .where(
+            Print_Requests.user_id == user_id,
+            Print_Requests.status == PrintRequestStatus.DRAFT,
+        )
+        .order_by(Print_Requests.id.desc())  # type: ignore[arg-type]
+    ).first()
+
+
 def get_request_for_user(
     session: Session,
     request_id: int,

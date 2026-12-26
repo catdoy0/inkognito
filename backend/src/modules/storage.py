@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
@@ -66,7 +67,7 @@ def normalize_original_filename(filename: str | None) -> str:
     return cleaned[:255]
 
 
-def _resolve_stored_path(relative_path: str) -> Path:
+def resolve_stored_path(relative_path: str) -> Path:
     relative = Path(relative_path)
     if relative.is_absolute():
         raise StorageError("Invalid stored file path")
@@ -80,10 +81,13 @@ def _resolve_stored_path(relative_path: str) -> Path:
 
 def save_file(print_request_id: int, data: bytes, metadata: FileMetadata) -> str:
     """Write upload bytes under a generated path and return the relative path."""
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     relative_path = (
-        Path("print_requests") / str(print_request_id) / f"{uuid4().hex}{metadata.extension}"
+        Path("print_requests")
+        / str(print_request_id)
+        / f"{timestamp}_{uuid4().hex}{metadata.extension}"
     )
-    target = _resolve_stored_path(relative_path.as_posix())
+    target = resolve_stored_path(relative_path.as_posix())
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
@@ -93,7 +97,7 @@ def save_file(print_request_id: int, data: bytes, metadata: FileMetadata) -> str
 
 
 def read_file(relative_path: str) -> bytes:
-    target = _resolve_stored_path(relative_path)
+    target = resolve_stored_path(relative_path)
     try:
         return target.read_bytes()
     except OSError as exc:
@@ -101,7 +105,7 @@ def read_file(relative_path: str) -> bytes:
 
 
 def delete_file(relative_path: str) -> None:
-    target = _resolve_stored_path(relative_path)
+    target = resolve_stored_path(relative_path)
     try:
         target.unlink(missing_ok=True)
     except OSError as exc:

@@ -74,9 +74,20 @@ bands for the same color mode are rejected.
 ## Uploads and cart
 
 Uploaded files are stored on disk under `FILE_STORAGE_DIR` (default: `backend/uploads`);
-relative paths are resolved from the `backend/` directory. `File_Records` stores the
-original filename, detected type/MIME, file size, copy settings, page count, and
-priced subtotal. Internal storage paths are never returned by the API.
+relative paths are resolved from the `backend/` directory. Stored filenames use a
+UTC timestamp plus a generated UUID (`{YYYYMMDDTHHMMSSZ}_{uuid}{extension}`), so
+uploading with the same original filename does not overwrite an existing upload;
+duplicate `original_filename` values are allowed in `File_Records`.
+`File_Records` stores the original filename, detected type/MIME, file size, copy
+settings, page count, and priced subtotal. Internal storage paths are never returned
+by the API.
+
+Each user has at most one active `DRAFT` request: calling `upload_file` without
+`print_request_id` reuses the existing draft or creates one if none exists. Duplicate
+content is rejected with `409` if an identical file is already active in that draft,
+checked with `filecmp.cmp(..., shallow=False)` after a file-size prefilter. Toggle this
+with the `CHECK_FOR_DUPLICATE_FILES` boolean constant in `src/routes/print_requests.py`
+(not an environment variable).
 
 Cart endpoints (owner-authenticated with a registered bearer token):
 
@@ -87,7 +98,7 @@ Cart endpoints (owner-authenticated with a registered bearer token):
   verification/pricing/storage; creates a `DRAFT` when `print_request_id` is omitted,
   or appends to the caller's existing draft when supplied. Fields:
   - `file`: PDF, PNG, or JPEG
-  - `print_request_id`: optional existing draft request id
+  - `print_request_id`: optional existing draft request id; when omitted, the caller's existing draft is reused or created
   - `paper_size_id`: optional; defaults to the first active paper size
   - `color_mode`: `BLACK_AND_WHITE` or `COLOR` (default `COLOR`)
   - `copies`: integer ≥ 1 (default `1`)
@@ -101,8 +112,9 @@ Cart endpoints (owner-authenticated with a registered bearer token):
   stored file, and recalculate the request total
 
 Only `DRAFT` requests can be modified. Missing/unsupported/corrupt files return `400`,
-oversized-page PDFs return `413`, invalid pricing/paper settings return `422`, and
-requests outside the user's ownership return `404`.
+identical content already in the draft returns `409`, oversized-page PDFs return `413`,
+invalid pricing/paper settings return `422`, and requests outside the user's ownership
+return `404`.
 
 Run the test suite with:
 
