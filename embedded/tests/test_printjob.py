@@ -1,5 +1,7 @@
-from src.printer import Printer, PrintJob, JobState
 import logging
+
+from src.printer import JobState, Printer, PrintJob
+
 logging.basicConfig(level=logging.INFO)
 
 def test_printjob_attributes():

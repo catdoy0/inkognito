@@ -1,8 +1,322 @@
-# INKOGNITO Embedded Library
+# INKOGNITO Embedded Runtime
 
-## Components
+The embedded kiosk is a small async event/state runtime. Features are added
+with decorators, similar to routes in FastAPI:
 
-- Print Document
-- Get Document
-- Save Document to folder
-- Check printer status
+```python
+@app.on("qr.detected", state=State.SCANNING, capability=Capability.QR_SCAN)
+async def on_qr(event: Event) -> None:
+    await app.transition(State.VERIFYING)
+```
+
+`src/runtime.py` provides the runtime. Normal features should only need to be
+added to `src/handlers.py`.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `src/runtime.py` | The runtime: `Kiosk`, `State`, `Capability`, `Event`, decorators, state transitions |
+| `src/app.py` | Creates the single shared `app = Kiosk(...)` instance |
+| `src/handlers.py` | **Add features here** using `@app` decorators |
+| `src/main.py` | Entrypoint: starts the event loop and handles Ctrl+C / `SIGTERM` |
+| `src/printer/` | CUPS printer wrapper (separate hardware adapter) |
+
+Current default state is `State.IDLE` in `src/app.py`. No features are
+registered yet; `src/handlers.py` contains commented examples.
+
+## Quick start
+
+```sh
+cd embedded
+uv run python -m src.main     # starts in IDLE and runs until Ctrl+C / SIGTERM
+uv run pytest tests/test_runtime.py
+```
+
+The runtime tests use only the standard library + `pytest`.
+
+## Core concepts
+
+- **State** — what the kiosk is currently doing: `IDLE`, `SCANNING`,
+  `VERIFYING`, `PRINTING`, `ERROR`.
+- **Capability** — an action allowed only in certain states (for example,
+  `CAMERA` and `QR_SCAN` are only allowed in `SCANNING`; `PRINT` only in
+  `PRINTING`).
+- **Event** — a named message with an optional payload (`Event(name, payload)`).
+- **Handler** — an async or sync function registered with a decorator that
+  runs when an event matches (and optional state/capability filters pass).
+
+## Adding handlers with decorators
+
+Everything below goes in `src/handlers.py`. Import what you need from
+`.app` and `.runtime`:
+
+```python
+from .app import app
+from .runtime import Capability, Event, State
+```
+
+### `@app.on(event, state=None, capability=None)`
+
+Registers an event handler. The handler receives one argument: an `Event`
+object. `event.payload` is whatever was passed to `emit()`.
+
+```python
+@app.on("qr.detected", state=State.SCANNING, capability=Capability.QR_SCAN)
+async def on_qr(event: Event) -> None:
+    print("Scanned:", event.payload)
+    await app.transition(State.VERIFYING)
+```
+
+- `state=` is optional: if given, the handler only runs while `app.state` is
+  that state.
+- `capability=` is optional: if given, the handler only runs while the current
+  state allows that capability.
+- Multiple handlers can listen to the same event. They run one after another
+  in registration order.
+- Non-matching handlers are simply skipped (no error).
+- If a handler raises an exception, the runtime logs it and keeps running;
+  the state does not change automatically.
+
+### `@app.on_enter(state)` and `@app.on_exit(state)`
+
+Lifecycle hooks for a state. They are awaited as part of `transition()`:
+**all `on_exit(old_state)` hooks run first, then the state changes, then all
+`on_enter(new_state)` hooks run.**
+
+```python
+@app.on_enter(State.SCANNING)
+async def start_camera() -> None:
+    app.require(Capability.CAMERA)
+    camera.start()
+
+@app.on_exit(State.SCANNING)
+async def stop_camera() -> None:
+    await asyncio.to_thread(camera.stop)
+```
+
+Use `on_enter` to acquire resources and `on_exit` to release them. On
+shutdown, the runtime also runs the current state's `on_exit` hooks so
+resources like the camera are released.
+
+**Do not call `app.transition()` from inside an `on_enter`/`on_exit` hook.**
+The runtime raises `RuntimeError` to prevent recursion/deadlocks. If a hook
+needs to cause a transition, emit an event and let a normal event handler do
+the transition:
+
+```python
+@app.on_enter(State.VERIFYING)
+async def start_verification() -> None:
+    await app.emit("verify.requested")
+
+@app.on("verify.requested", state=State.VERIFYING, capability=Capability.VERIFY)
+async def verify(event: Event) -> None:
+    # ... do work ...
+    await app.transition(State.PRINTING)
+```
+
+### `@app.task(every=...)`
+
+Registers a background task.
+
+```python
+@app.task(every=5.0)
+async def poll_printer_status() -> None:
+    ...
+
+@app.task(every=None)
+async def run_once_at_startup() -> None:
+    ...
+```
+
+- `every=None` runs once when the loop starts.
+- `every=<seconds>` runs immediately at startup, then waits that many seconds
+  between runs. Runs never overlap with themselves.
+- All periodic tasks are cancelled when `app.stop()` is called.
+- Tasks can be `async def` or plain `def` (plain functions run in a worker
+  thread). Keep them non-blocking for async tasks because they share the event
+  loop.
+
+### `@app.on_startup` and `@app.on_shutdown`
+
+```python
+@app.on_startup
+async def startup() -> None:
+    ...
+
+@app.on_shutdown
+async def shutdown() -> None:
+    ...
+```
+
+Startup hooks run before the initial state's `on_enter` hooks. Shutdown hooks
+run after the current state's `on_exit` hooks, during graceful shutdown.
+
+## Events: emitting and threads
+
+Emit an event from async code / handlers:
+
+```python
+await app.emit("qr.detected", payload="some-qr-data")
+```
+
+The event is queued and processed after the current handler returns.
+
+If you need to emit from another OS thread (for example, a camera capture
+thread or a library callback), use `emit_threadsafe` instead:
+
+```python
+app.emit_threadsafe("qr.detected", payload="some-qr-data")
+```
+
+`emit_threadsafe` is safe to call from any thread while the loop is running.
+It only works after `app.run()` has started; events emitted before `run()` or
+after shutdown are logged and dropped. Never call `asyncio.Queue`/`await
+app.emit()` directly from a non-async thread.
+
+## States: who changes them and how?
+
+**Only code that explicitly calls `await app.transition(State.X)` changes
+the state.** The runtime does not automatically move between states based on
+timeouts, errors, or events. Nothing happens just because an event was
+emitted — a handler (or task) must decide to transition.
+
+Typical places that call `transition()`:
+
+1. **Event handlers** — e.g. after a QR is detected, transition
+   `SCANNING -> VERIFYING`.
+2. **Tasks** — e.g. after printing succeeds, transition
+   `PRINTING -> SCANNING`.
+3. **Normal code in a handler** — after verification succeeds/fails,
+   transition to `PRINTING` or `ERROR`.
+
+State hooks (`on_enter` / `on_exit`) must **not** call `transition()`; emit an
+event instead (see above).
+
+`transition()` behavior:
+
+- If `new_state` is already the current state, it does nothing (hooks do not
+  run again).
+- Calls exit hooks for the old state, updates `app.state`, then calls enter
+  hooks for the new state.
+- Transitions are serialized with a lock, so concurrent calls are safe.
+- There is no built-in allowed-transition table; any state can transition to
+  any other state. State restrictions are enforced through capabilities and
+  handler filters.
+
+Read the current state with `app.state`:
+
+```python
+if app.state is State.SCANNING:
+    ...
+```
+
+### Example: scanning → verifying → printing
+
+```python
+@app.on("qr.detected", state=State.SCANNING, capability=Capability.QR_SCAN)
+async def on_qr(event: Event) -> None:
+    # Event handler decides to leave SCANNING.
+    await app.transition(State.VERIFYING)
+    await app.emit("verify.requested", event.payload)
+
+@app.on("verify.requested", state=State.VERIFYING, capability=Capability.VERIFY)
+async def verify(event: Event) -> None:
+    try:
+        job = await asyncio.to_thread(backend.verify_and_download, event.payload)
+    except Exception as exc:
+        await app.emit("verify.failed", str(exc))
+        return
+
+    await app.transition(State.PRINTING)
+    await app.emit("print.requested", job)
+
+@app.on("print.requested", state=State.PRINTING, capability=Capability.PRINT)
+async def print_job(event: Event) -> None:
+    try:
+        await printer.print_document(event.payload)
+    except Exception as exc:
+        await app.emit("print.failed", str(exc))
+        return
+    await app.transition(State.SCANNING)
+```
+
+Because `transition()` awaits the exit/enter hooks, keep hooks fast (start/stop
+resources, emit events) rather than doing long network or print work inside
+them.
+
+## Capabilities
+
+Capabilities restrict what each state is allowed to do:
+
+| State | Allowed capabilities |
+|---|---|
+| `IDLE` | none |
+| `SCANNING` | `CAMERA`, `QR_SCAN` |
+| `VERIFYING` | `VERIFY` |
+| `PRINTING` | `PRINT` |
+| `ERROR` | none |
+
+Check or enforce them from any handler/hook/task:
+
+```python
+app.allows(Capability.PRINT)      # -> bool
+app.require(Capability.PRINT)     # raises CapabilityDenied if not allowed
+```
+
+`CapabilityDenied` is a `RuntimeError` with `.capability` and `.state`
+attributes. In handlers/hooks, an uncaught exception is logged by the runtime
+and the loop continues; catch it yourself if you need custom handling.
+
+For event handlers, you can also declare the capability in the decorator; the
+handler is skipped automatically when the current state doesn't allow it:
+
+```python
+@app.on("qr.detected", capability=Capability.QR_SCAN)
+async def on_qr(event: Event) -> None:
+    ...
+```
+
+To add a new state or capability, update `State`, `Capability`, and
+`STATE_CAPABILITIES` in `src/runtime.py`.
+
+## Async vs sync handlers
+
+Handlers can be written either way:
+
+```python
+@app.on("ping")
+async def async_handler(event: Event) -> None:
+    ...
+
+@app.on("ping")
+def sync_handler(event: Event) -> None:
+    # Run in a worker thread by the runtime, so blocking calls are safe.
+    requests.get(...)
+```
+
+- `async def` handlers are awaited directly on the event loop. Do not make
+  blocking calls in them unless wrapped in `await asyncio.to_thread(...)`.
+- Plain `def` handlers are executed with `asyncio.to_thread(...)`. Use this for
+  blocking work such as `requests`, `pycups`, or file I/O.
+- Event handling is sequential: the next event waits for the current handler
+  to finish. Keep long-running work out of handlers, or offload it to a
+  background task.
+
+## Run-loop lifecycle
+
+When `await app.run()` starts:
+
+1. `on_startup` hooks run in registration order.
+2. `on_enter` hooks for the initial state run (if the state did not change
+   during startup).
+3. The event queue consumer starts.
+4. Registered `@app.task` tasks start.
+5. The app runs until `app.stop()` is called (Ctrl+C / `SIGTERM` in `main.py`).
+6. Event consumer and tasks are cancelled.
+7. `on_exit` hooks for the current state run.
+8. `on_shutdown` hooks run.
+
+`main.py` imports `src/handlers.py` before calling `app.run()`, which is what
+registers all decorators. Keep feature handlers in `src/handlers.py` (or make
+sure any additional module is imported before `app.run()`).
