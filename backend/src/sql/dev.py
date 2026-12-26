@@ -363,7 +363,8 @@ _DEFAULT_PAPER_SIZES = (
 
 # (min_coverage, max_coverage, B&W price per page, color price per page)
 _DEFAULT_PRICE_BANDS = (
-    (Decimal(0), Decimal(10), 500, 1000),
+    (Decimal(0), Decimal(5), 400, 700),
+    (Decimal(5), Decimal(10), 500, 1000),
     (Decimal(10), Decimal(25), 800, 1500),
     (Decimal(25), Decimal(50), 1200, 2000),
     (Decimal(50), Decimal(75), 1600, 2500),
