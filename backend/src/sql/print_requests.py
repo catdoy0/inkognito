@@ -23,14 +23,30 @@ def get_draft_request_for_user(
     session: Session,
     user_id: int,
 ) -> Print_Requests | None:
-    return session.exec(
+    statement = (
         select(Print_Requests)
         .where(
             Print_Requests.user_id == user_id,
             Print_Requests.status == PrintRequestStatus.DRAFT,
         )
         .order_by(Print_Requests.id.desc())  # type: ignore[arg-type]
-    ).first()
+    )
+    return session.exec(statement).first()
+
+
+def get_latest_ready_request_for_user(
+    session: Session,
+    user_id: int,
+) -> Print_Requests | None:
+    statement = (
+        select(Print_Requests)
+        .where(
+            Print_Requests.user_id == user_id,
+            Print_Requests.status == PrintRequestStatus.READY,
+        )
+        .order_by(Print_Requests.id.desc())  # type: ignore[arg-type]
+    )
+    return session.exec(statement).first()
 
 
 def get_request_for_user(
@@ -38,12 +54,11 @@ def get_request_for_user(
     request_id: int,
     user_id: int,
 ) -> Print_Requests | None:
-    return session.exec(
-        select(Print_Requests).where(
-            Print_Requests.id == request_id,
-            Print_Requests.user_id == user_id,
-        )
-    ).first()
+    statement = select(Print_Requests).where(
+        Print_Requests.id == request_id,
+        Print_Requests.user_id == user_id,
+    )
+    return session.exec(statement).first()
 
 
 def list_active_files(session: Session, request_id: int) -> list[File_Records]:

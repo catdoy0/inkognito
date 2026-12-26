@@ -29,11 +29,17 @@ put this into your .env
 
 Main flow of backend
 
-client generates qr code (store it in redis or memory as well) and server knows it
-server will delay the response known as long polling
-if the client scans the qr code, the iot device scanner will send a request to the server with that qr code and the server will respond to the client with the result of the scan.
-server also verifies the qr code if it is valid and will respond to iot as well with multipart with the client's files to be printed
-server will now deduct client's credit balance
+1. Client uploads files into a `DRAFT` print request.
+2. Client calls `POST /print-requests/generate_qr/{print_request_id}`. The server
+   checks the client's credit balance, marks the request `READY`, and returns a
+   one-time `qr_token` (only its SHA-256 hash and expiry are stored).
+3. Frontend renders `qr_token` as a QR code. Client long-polls
+   `GET /print-requests/wait_for_claim/{print_request_id}` until the request is
+   claimed, expires, or the poll times out.
+4. Kiosk scans the QR code and sends the scanned token to the kiosk claim endpoint.
+   The server verifies the token and expiry, deducts the client's credits, and
+   returns the client's files for printing. (The kiosk claim endpoint is the next
+   backend step.)
 
 
 ## Development mode
@@ -83,11 +89,30 @@ settings, page count, and priced subtotal. Internal storage paths are never retu
 by the API.
 
 Each user has at most one active `DRAFT` request: calling `upload_file` without
-`print_request_id` reuses the existing draft or creates one if none exists. Duplicate
-content is rejected with `409` if an identical file is already active in that draft,
-checked with `filecmp.cmp(..., shallow=False)` after a file-size prefilter. Toggle this
-with the `CHECK_FOR_DUPLICATE_FILES` boolean constant in `src/routes/print_requests.py`
-(not an environment variable).
+`print_request_id` reuses the existing draft. If no draft exists but the user has a
+`READY` request with an unclaimed QR code—whether still active or already expired—uploading
+a new file reopens that request as `DRAFT`, clears its QR hash/timestamps/claim fields
+so the old QR token is invalidated, and appends the new file. A failed upload does not
+invalidate an active QR code. Requests that are already claimed/used or a `READY` request
+without valid QR fields cannot be reopened (`409`). Duplicate content is rejected with
+`409` if an identical file is already active in that draft, checked with
+`filecmp.cmp(..., shallow=False)` after a file-size prefilter. Toggle this with the
+`CHECK_FOR_DUPLICATE_FILES` boolean constant in `src/routes/print_requests.py` (not an
+environment variable).
+
+Expired, unclaimed `READY` requests are lazily returned to `DRAFT` (with QR fields
+cleared) when checked by `get_print_request`, `list_print_requests`, `wait_for_claim`,
+`generate_qr`, or when modified by upload/update/delete. The long-poll returns
+`status: DRAFT`, `expired: true` the first time it notices expiry. Claimed requests
+remain locked.
+
+There are no application or database locks around cart requests. Every
+`generate_qr` call on a draft or an unclaimed `READY` request creates a fresh token and
+resets its expiry; the previous token is invalidated. Claimed/used requests cannot be
+regenerated. Repeated identical uploads are rejected by comparing the uploaded bytes
+against active files in the draft (`CHECK_FOR_DUPLICATE_FILES`). Two QR-generation
+requests arriving at exactly the same time can still race; this simple flow does not
+promise exactly-once behavior for simultaneous requests.
 
 Cart endpoints (owner-authenticated with a registered bearer token):
 
@@ -110,11 +135,47 @@ Cart endpoints (owner-authenticated with a registered bearer token):
   `paper_size_id` as JSON and reprice from the stored upload
 - `DELETE /print-requests/delete_print_request_file/{print_request_id}/{file_id}` — soft-delete the record, remove the
   stored file, and recalculate the request total
+- `POST /print-requests/generate_qr/{print_request_id}` — finalize a `DRAFT` (or refresh
+  an unclaimed `READY` request), verify it has active files and the user has enough
+  credits, and return a fresh raw `qr_token`, creation time, and expiry. Each call
+  invalidates the previous unclaimed token and resets the 5-minute TTL. The database
+  stores only the token's SHA-256 hash. A claimed/used request cannot be regenerated.
+  Expiry is checked server-side against the stored `qr_expires_at`.
+- `GET /print-requests/wait_for_claim/{print_request_id}` — long-poll until the request
+  is claimed, expires, changes status, or `timeout_seconds` (0–60, default 25) elapses.
+  Returns `status`, `claimed`, `expired`, `timed_out`, and claim/printer metadata.
+  Polling interval is 0.25s (`LONG_POLL_POLL_INTERVAL_SECONDS`). Waiting on a `DRAFT`
+  returns `409`.
 
 Only `DRAFT` requests can be modified. Missing/unsupported/corrupt files return `400`,
-identical content already in the draft returns `409`, oversized-page PDFs return `413`,
-invalid pricing/paper settings return `422`, and requests outside the user's ownership
-return `404`.
+insufficient credits for QR generation returns `402`, identically duplicated content
+already in the draft returns `409`, oversized-page PDFs return `413`,
+invalid pricing/paper settings or an empty draft returns `422`, and requests outside
+the user's ownership return `404`.
+
+## Manual QR testing without a frontend
+
+With `APP_ENV=development`, open Swagger at `http://localhost:8080/docs`:
+
+1. Sign in with `POST /auth/signin` (Turnstile is bypassed in development) and
+   authorize using the returned `access_token`.
+2. Ensure the test user has enough credits with
+   `POST /dev/adjust_user_credits/{user_id}`.
+3. Upload a file with `POST /print-requests/upload_file` and note the request `id`.
+4. Call `POST /print-requests/generate_qr/{print_request_id}` and copy `qr_token`.
+5. Encode that exact token string as a QR code on your phone (do not wrap it in JSON)
+   and point the kiosk camera at it.
+6. Open a second request to `GET /print-requests/wait_for_claim/{print_request_id}`.
+   Until the kiosk claim endpoint resolves the request, it returns `timed_out: true`
+   after the requested timeout. If the QR expires unused, it returns `expired: true`
+   with `status: DRAFT` and clears the QR so the cart can be edited/regenerated.
+
+Example long-poll from a terminal:
+
+```sh
+curl -N -H "Authorization: Bearer $ACCESS_TOKEN" \
+  "http://localhost:8080/print-requests/wait_for_claim/1?timeout_seconds=25"
+```
 
 Run the test suite with:
 

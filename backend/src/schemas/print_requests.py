@@ -35,3 +35,25 @@ class FileRecordUpdate(BaseModel):
     copies: int | None = Field(default=None, ge=1)
     color_mode: ColorMode | None = None
     paper_size_id: int | None = Field(default=None, gt=0)
+
+
+class PrintRequestQrRead(BaseModel):
+    print_request_id: int
+    status: PrintRequestStatus
+    total_cost_centavos: int
+    qr_token: str
+    qr_created_at: datetime
+    qr_expires_at: datetime
+
+
+class PrintRequestClaimWaitRead(BaseModel):
+    print_request_id: int
+    status: PrintRequestStatus
+    total_cost_centavos: int
+    claimed: bool
+    expired: bool
+    timed_out: bool
+    qr_claimed_at: datetime | None = None
+    qr_used_at: datetime | None = None
+    qr_expires_at: datetime | None = None
+    claimed_by_printer_id: int | None = None

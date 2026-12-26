@@ -1,7 +1,9 @@
+import asyncio
 import filecmp
 import logging
 import tempfile
-from datetime import UTC, datetime
+import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fastapi import (
@@ -35,9 +37,12 @@ from src.modules.pricing import (
     UnsupportedFileError,
     price_file_bytes,
 )
+from src.modules.qr import generate_qr_token, hash_qr_token, is_qr_expired
 from src.schemas.print_requests import (
     FileRecordRead,
     FileRecordUpdate,
+    PrintRequestClaimWaitRead,
+    PrintRequestQrRead,
     PrintRequestRead,
 )
 from src.sql import print_requests as print_request_sql
@@ -49,6 +54,11 @@ router = APIRouter(prefix="/print-requests", tags=["print requests"])
 # Content-based duplicate check within the user's current draft cart.
 # Set to False if scanning many stored files becomes a bottleneck.
 CHECK_FOR_DUPLICATE_FILES = True
+
+QR_CODE_TTL_SECONDS = 5 * 60
+LONG_POLL_TIMEOUT_SECONDS = 25
+LONG_POLL_MAX_TIMEOUT_SECONDS = 60
+LONG_POLL_POLL_INTERVAL_SECONDS = 0.25
 
 
 def _get_owned_request_or_404(
@@ -75,6 +85,60 @@ def _ensure_draft(print_request: Print_Requests) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail="Only draft print requests can be modified",
         )
+
+
+def _is_unused_ready_with_qr(print_request: Print_Requests) -> bool:
+    return (
+        print_request.status == PrintRequestStatus.READY
+        and print_request.qr_token_hash is not None
+        and print_request.qr_expires_at is not None
+        and print_request.qr_claimed_at is None
+        and print_request.qr_used_at is None
+    )
+
+
+def _reopen_ready_request_as_draft(print_request: Print_Requests) -> None:
+    print_request.status = PrintRequestStatus.DRAFT
+    print_request.qr_token_hash = None
+    print_request.qr_created_at = None
+    print_request.qr_expires_at = None
+    print_request.qr_claimed_at = None
+    print_request.qr_used_at = None
+    print_request.claimed_by_printer_id = None
+
+
+def _reopen_expired_unused_ready_if_needed(
+    session: Session,
+    print_request: Print_Requests,
+    *,
+    commit: bool = True,
+) -> bool:
+    """Lazily return an expired, unclaimed READY request to an editable DRAFT."""
+    if not _is_unused_ready_with_qr(print_request):
+        return False
+    if not is_qr_expired(print_request.qr_expires_at):
+        return False
+
+    _reopen_ready_request_as_draft(print_request)
+    print_request.updated_at = datetime.now(UTC)
+    session.add(print_request)
+    if commit:
+        session.commit()
+        session.refresh(print_request)
+    return True
+
+
+def _ensure_upload_target(print_request: Print_Requests) -> None:
+    if print_request.status == PrintRequestStatus.DRAFT:
+        return
+    if _is_unused_ready_with_qr(print_request):
+        return
+    if print_request.status == PrintRequestStatus.READY:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="QR code has already been claimed or is invalid",
+        )
+    _ensure_draft(print_request)
 
 
 def _get_paper_size_or_404(
@@ -200,6 +264,37 @@ def _serialize_request(session: Session, print_request: Print_Requests) -> Print
     )
 
 
+def _build_claim_wait_response(
+    print_request: Print_Requests,
+    *,
+    timed_out: bool,
+) -> PrintRequestClaimWaitRead:
+    now = datetime.now(UTC)
+    claimed = (
+        print_request.qr_claimed_at is not None
+        or print_request.qr_used_at is not None
+        or print_request.status
+        in {PrintRequestStatus.PRINTING, PrintRequestStatus.COMPLETED}
+    )
+    expired = (
+        print_request.status == PrintRequestStatus.READY
+        and not claimed
+        and is_qr_expired(print_request.qr_expires_at, now)
+    )
+    return PrintRequestClaimWaitRead(
+        print_request_id=print_request.id or 0,
+        status=print_request.status,
+        total_cost_centavos=print_request.total_cost_centavos,
+        claimed=claimed,
+        expired=expired,
+        timed_out=timed_out,
+        qr_claimed_at=print_request.qr_claimed_at,
+        qr_used_at=print_request.qr_used_at,
+        qr_expires_at=print_request.qr_expires_at,
+        claimed_by_printer_id=print_request.claimed_by_printer_id,
+    )
+
+
 def _has_duplicate_file_in_request(
     session: Session,
     print_request: Print_Requests,
@@ -271,6 +366,14 @@ def _persist_upload(
 ) -> PrintRequestRead:
     stored_path: str | None = None
     try:
+        if print_request.status == PrintRequestStatus.READY:
+            if not _is_unused_ready_with_qr(print_request):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="QR code has already been claimed or is invalid",
+                )
+            _reopen_ready_request_as_draft(print_request)
+
         if print_request.id is None:
             session.add(print_request)
             session.flush()
@@ -334,6 +437,8 @@ def list_print_requests(
         user.id or 0,
         request_status,
     )
+    for print_request in requests:
+        _reopen_expired_unused_ready_if_needed(session, print_request)
     return [_serialize_request(session, print_request) for print_request in requests]
 
 
@@ -343,7 +448,12 @@ def get_print_request(
     user: Users = Depends(require_registered_user),  # noqa: B008
     session: Session = Depends(get_session),  # noqa: B008
 ) -> PrintRequestRead:
-    print_request = _get_owned_request_or_404(session, print_request_id, user.id or 0)
+    print_request = _get_owned_request_or_404(
+        session,
+        print_request_id,
+        user.id or 0,
+    )
+    _reopen_expired_unused_ready_if_needed(session, print_request)
     return _serialize_request(session, print_request)
 
 
@@ -364,9 +474,11 @@ def upload_file(
     """
     Verify, price, and store a file immediately.
 
-    Uses the caller's existing draft when `print_request_id` is omitted (creating
-    one only if none exists), or appends to the specified draft. `paper_size_id`
-    defaults to the first active paper size.
+    Uses the caller's existing draft when `print_request_id` is omitted. If no draft
+    exists but the user has a READY request with an unclaimed QR code (active or
+    expired), that request is reopened as DRAFT and its QR token is invalidated.
+    Otherwise a new draft is created. `paper_size_id` defaults to the first active
+    paper size.
     """
     if print_request_id is not None:
         print_request = _get_owned_request_or_404(
@@ -374,18 +486,25 @@ def upload_file(
             print_request_id,
             user.id or 0,
         )
-        _ensure_draft(print_request)
+        _ensure_upload_target(print_request)
     else:
         print_request = print_request_sql.get_draft_request_for_user(
             session,
             user.id or 0,
         )
         if print_request is None:
-            print_request = Print_Requests(
-                user_id=user.id or 0,
-                status=PrintRequestStatus.DRAFT,
-                total_cost_centavos=0,
+            ready_request = print_request_sql.get_latest_ready_request_for_user(
+                session,
+                user.id or 0,
             )
+            if ready_request is not None and _is_unused_ready_with_qr(ready_request):
+                print_request = ready_request
+            else:
+                print_request = Print_Requests(
+                    user_id=user.id or 0,
+                    status=PrintRequestStatus.DRAFT,
+                    total_cost_centavos=0,
+                )
 
     data = file.file.read()
     if _has_duplicate_file_in_request(session, print_request, data):
@@ -414,6 +533,139 @@ def upload_file(
     )
 
 
+@router.post("/generate_qr/{print_request_id}", response_model=PrintRequestQrRead)
+def generate_qr(
+    print_request_id: int,
+    user: Users = Depends(require_registered_user),  # noqa: B008
+    session: Session = Depends(get_session),  # noqa: B008
+) -> PrintRequestQrRead:
+    """
+    Finalize or refresh an unclaimed request, check credits, and return a new QR token.
+
+    Only the token's hash and expiry are stored. The raw token is returned here
+    for the client/frontend to render as a QR code. Calling this endpoint again
+    replaces the previous unclaimed QR token and resets its expiry.
+    """
+    print_request = _get_owned_request_or_404(
+        session,
+        print_request_id,
+        user.id or 0,
+    )
+    _reopen_expired_unused_ready_if_needed(session, print_request)
+    if print_request.status == PrintRequestStatus.READY:
+        if not _is_unused_ready_with_qr(print_request):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="QR code has already been claimed or is invalid",
+            )
+    else:
+        _ensure_draft(print_request)
+
+    active_files = print_request_sql.list_active_files(session, print_request_id)
+    if not active_files:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Print request has no active files",
+        )
+
+    print_request_sql.recalculate_request_total(session, print_request)
+    if user.credits_centavos < print_request.total_cost_centavos:
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail=(
+                f"Insufficient credits: need {print_request.total_cost_centavos} centavos, "
+                f"have {user.credits_centavos} centavos"
+            ),
+        )
+
+    now = datetime.now(UTC)
+    expires_at = now + timedelta(seconds=QR_CODE_TTL_SECONDS)
+    qr_token = generate_qr_token()
+
+    print_request.status = PrintRequestStatus.READY
+    print_request.qr_token_hash = hash_qr_token(qr_token)
+    print_request.qr_created_at = now
+    print_request.qr_expires_at = expires_at
+    print_request.qr_claimed_at = None
+    print_request.qr_used_at = None
+    print_request.claimed_by_printer_id = None
+    print_request.updated_at = now
+    session.add(print_request)
+    session.commit()
+    session.refresh(print_request)
+
+    return PrintRequestQrRead(
+        print_request_id=print_request.id or print_request_id,
+        status=print_request.status,
+        total_cost_centavos=print_request.total_cost_centavos,
+        qr_token=qr_token,
+        qr_created_at=now,
+        qr_expires_at=expires_at,
+    )
+
+
+@router.get(
+    "/wait_for_claim/{print_request_id}",
+    response_model=PrintRequestClaimWaitRead,
+)
+async def wait_for_claim(
+    print_request_id: int,
+    timeout_seconds: int = Query(
+        default=LONG_POLL_TIMEOUT_SECONDS,
+        ge=0,
+        le=LONG_POLL_MAX_TIMEOUT_SECONDS,
+    ),
+    user: Users = Depends(require_registered_user),  # noqa: B008
+    session: Session = Depends(get_session),  # noqa: B008
+) -> PrintRequestClaimWaitRead:
+    """
+    Long-poll until the request is claimed, expires, changes state, or times out.
+
+    Returns immediately when the request already changed state. `timed_out`
+    indicates the long-poll duration elapsed while still waiting for a claim.
+    """
+    deadline = time.monotonic() + timeout_seconds
+
+    while True:
+        session.rollback()
+        print_request = _get_owned_request_or_404(
+            session,
+            print_request_id,
+            user.id or 0,
+        )
+        if _reopen_expired_unused_ready_if_needed(session, print_request):
+            return PrintRequestClaimWaitRead(
+                print_request_id=print_request.id or 0,
+                status=PrintRequestStatus.DRAFT,
+                total_cost_centavos=print_request.total_cost_centavos,
+                claimed=False,
+                expired=True,
+                timed_out=False,
+            )
+        if print_request.status == PrintRequestStatus.DRAFT:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Print request does not have an active QR code",
+            )
+
+        response = _build_claim_wait_response(print_request, timed_out=False)
+        should_wait = (
+            print_request.status == PrintRequestStatus.READY
+            and not response.claimed
+            and not response.expired
+        )
+        session.rollback()
+
+        if not should_wait:
+            return response
+
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return response.model_copy(update={"timed_out": True})
+
+        await asyncio.sleep(min(LONG_POLL_POLL_INTERVAL_SECONDS, remaining))
+
+
 @router.patch(
     "/update_print_request_file/{print_request_id}/{file_id}",
     response_model=PrintRequestRead,
@@ -430,6 +682,11 @@ def update_print_request_file(
         session,
         print_request_id,
         user.id or 0,
+    )
+    reopened = _reopen_expired_unused_ready_if_needed(
+        session,
+        print_request,
+        commit=False,
     )
     _ensure_draft(print_request)
 
@@ -453,6 +710,9 @@ def update_print_request_file(
             )
 
     if not fields:
+        if reopened:
+            session.commit()
+            session.refresh(print_request)
         return _serialize_request(session, print_request)
 
     new_copies = int(fields.get("copies", file_record.copies))
@@ -498,6 +758,11 @@ def delete_print_request_file(
         session,
         print_request_id,
         user.id or 0,
+    )
+    _reopen_expired_unused_ready_if_needed(
+        session,
+        print_request,
+        commit=False,
     )
     _ensure_draft(print_request)
 
