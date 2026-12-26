@@ -35,6 +35,16 @@ uv run pytest tests/test_runtime.py
 
 The runtime tests use only the standard library + `pytest`.
 
+## Orange Pi (Armbian) setup
+
+`pyzbar` needs the system zbar library:
+
+```sh
+sudo apt install libzbar0
+```
+
+Make sure the kiosk user is in the `video` group to access `/dev/video*`.
+
 ## Core concepts
 
 - **State** — what the kiosk is currently doing: `IDLE`, `SCANNING`,
