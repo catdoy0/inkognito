@@ -66,6 +66,8 @@ PAYMONGO_API_BASE= os.getenv("PAYMONGO_API_BASE", "https://api.paymongo.com/v1")
 PAYMONGO_RETURN_URL= os.getenv("PAYMONGO_RETURN_URL", "http://localhost:5173/dashboard/top-up")
 PAYMONGO_WEBHOOK_SECRET = os.getenv("PAYMONGO_WEBHOOK_SECRET")
 
+TURNSTILE_SECRET_KEY = os.getenv("TURNSTILE_SECRET_KEY")
+
 CORS_ORIGINS = [
     origin.strip()
     for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")

@@ -8,6 +8,7 @@ from starlette.responses import JSONResponse
 from src.config import CORS_ORIGINS, validate_config
 from src.database import assert_database_ready, ensure_default_super_admin
 from src.routes.auth import router as auth_router
+
 # from src.routes.payments import router as payments_router
 
 

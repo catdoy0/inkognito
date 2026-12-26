@@ -1,5 +1,20 @@
 ## 3rd year Computer Science Project for Software Engineering
 
+## setup
+requirements:
+nodejs, npm, python, uv
+```
+cd frontend/
+npm install
+npm run dev
+
+cd backend/
+uv venv --python 3.14.7
+uv sync
+uv run python -m src.main
+```
+
+
 Inkognito is a browser-based automated self service printing system, uses a credit system where users can top-up their accounts to be used on printing for auto deductions.
 Automatic pricing is based on total amount of cmyk(colored) or grayscale(black and white) on one page
 

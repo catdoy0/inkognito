@@ -44,7 +44,7 @@ export default function SignInFormSection() {
     setSubmitting(true);
 
     try {
-      await dispatch(signIn({ email: email.trim(), password })).unwrap();
+      await dispatch(signIn({ email: email.trim(), password, turnstileToken })).unwrap();
       router.replace("/dashboard");
     } catch (cause) {
       setError(getErrorMessage(cause, "Unable to sign in. Please try again."));

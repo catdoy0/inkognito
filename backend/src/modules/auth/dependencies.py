@@ -1,13 +1,15 @@
-from fastapi import Depends, HTTPException, status
+import httpx
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWTError
 
+from src.config import TURNSTILE_SECRET_KEY
 from src.models.users import UserRole, Users
 from src.modules.auth.tokens import decode_access_token
 from src.sql import auth as auth_sql
 
+_TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 bearer_scheme = HTTPBearer(auto_error=False)
-
 
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
@@ -50,6 +52,36 @@ def require_roles(*allowed: UserRole):
             )
         return user
     return _dep
+
+
+async def verify_turnstile_token(token: str, remote_ip: str | None = None) -> None:
+    """
+    Verify a Cloudflare Turnstile token.
+    Raises 403 on invalid token, 503 if Cloudflare is unreachable.
+    """
+    async with httpx.AsyncClient(timeout=5.0) as client:
+        try:
+            response = await client.post(
+                _TURNSTILE_VERIFY_URL,
+                data={
+                    "secret": TURNSTILE_SECRET_KEY,
+                    "response": token,
+                    **({"remoteip": remote_ip} if remote_ip else {}),
+                },
+            )
+            response.raise_for_status()
+            result = response.json()
+        except (httpx.RequestError, httpx.HTTPStatusError):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Could not reach Turnstile verification service",
+            )
+
+    if not result.get("success"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Turnstile verification failed",
+        )
 
 
 # Convenience aliases for common cases

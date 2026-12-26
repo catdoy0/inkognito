@@ -7,11 +7,13 @@ from src.models.enums import UserRole
 
 
 class LoginRequest(BaseModel):
+    turnstile_token: str = Field(min_length=1)
     email: EmailStr
     password: str
 
 
 class SignUpRequest(BaseModel):
+    turnstile_token: str = Field(min_length=1)
     first_name: str | None = None
     last_name: str | None = None
     email: EmailStr

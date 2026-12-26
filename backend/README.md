@@ -15,26 +15,6 @@ alembic upgrade head
 uv run python -m src.main
 ```
 
-.env:
-```sh
-DATABASE_URL=
-
-JWT_SECRET=super-secret-key
-
-GOOGLE_CLIENT_ID=
-
-PAYMONGO_SK_TEST=
-PAYMONGO_PK_TEST=
-PAYMONGO_API_BASE=https://api.paymongo.com/v1
-
-PAYMONGO_RETURN_URL=
-PAYMONGO_WEBHOOK_SECRET=
-
-PAYMONGO_MODE=test
-
-CORS_ORIGINS=
-```
-
 how to make local postgres db:
 ```
 CREATE DATABASE inkoginto;
@@ -46,3 +26,11 @@ ALTER ROLE inkognito_user CREATEDB;
 put this into your .env
 "DATABASE_URL=postgresql://inkognito_user:your_password_here@localhost:5432/inkognito"
 ```
+
+Main flow of backend
+
+client generates qr code (store it in redis or memory as well) and server knows it
+server will delay the response known as long polling
+if the client scans the qr code, the iot device scanner will send a request to the server with that qr code and the server will respond to the client with the result of the scan.
+server also verifies the qr code if it is valid and will respond to iot as well with multipart with the client's files to be printed
+server will now deduct client's credit balance

@@ -20,12 +20,16 @@ async function readError(response: Response, fallback: string) {
   return fallback;
 }
 
-export async function signIn(email: string, password: string): Promise<AuthSession> {
+export async function signIn(
+  email: string,
+  password: string,
+  turnstileToken: string
+): Promise<AuthSession> {
   const response = await fetch(`${API_URL}/auth/signin`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, turnstile_token: turnstileToken }),
   });
   if (!response.ok)
     throw new Error(await readError(response, "Unable to sign in. Please try again."));

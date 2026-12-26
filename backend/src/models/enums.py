@@ -7,6 +7,13 @@ class UserRole(str, Enum):
     ADMIN = "ADMIN"
 
 
+class TransactionType(str, Enum):
+    TOPUP = "TOPUP"
+    PRINT_PAYMENT = "PRINT_PAYMENT"
+    REFUND = "REFUND"
+    ADJUSTMENT = "ADJUSTMENT"
+
+
 class PaymentStatus(str, Enum):
     PENDING = "PENDING"
     PROCESSING = "PROCESSING"
@@ -38,7 +45,29 @@ class FileStatus(str, Enum):
 
 class PrintRequestStatus(str, Enum):
     DRAFT = "DRAFT"
-    READY = "PENDING"
+    READY = "READY"
     PRINTING = "PRINTING"
     COMPLETED = "COMPLETED"
     CANCELLED = "CANCELLED"
+
+
+class PrintJobStatus(str, Enum):
+    QUEUED = "QUEUED"
+    PRINTING = "PRINTING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+
+
+class PrinterStatus(str, Enum):
+    ONLINE = "ONLINE"
+    OFFLINE = "OFFLINE"
+    ERROR = "ERROR"
+    DISABLED = "DISABLED"
+
+
+class PrinterLogLevel(str, Enum):
+    INFO = "INFO"
+    WARNING = "WARNING"
+    ERROR = "ERROR"
+    CRITICAL = "CRITICAL"

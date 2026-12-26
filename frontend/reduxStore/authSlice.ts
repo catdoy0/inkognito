@@ -30,11 +30,11 @@ export const refreshSession = createAsyncThunk<AuthSession | null, void, RejectV
 
 export const signIn = createAsyncThunk<
   AuthSession,
-  { email: string; password: string },
+  { email: string; password: string, turnstileToken: string },
   RejectValue
->("auth/signIn", async ({ email, password }, { rejectWithValue }) => {
+>("auth/signIn", async ({ email, password, turnstileToken }, { rejectWithValue }) => {
   try {
-    return await authApi.signIn(email, password);
+    return await authApi.signIn(email, password, turnstileToken);
   } catch (error) {
     return rejectWithValue(errorMessage(error));
   }
