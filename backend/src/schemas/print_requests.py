@@ -26,6 +26,7 @@ class PrintRequestRead(BaseModel):
     user_id: int
     status: PrintRequestStatus
     total_cost_centavos: int
+    total_file_size_bytes: int
     created_at: datetime
     updated_at: datetime | None = None
     files: list[FileRecordRead] = Field(default_factory=list)

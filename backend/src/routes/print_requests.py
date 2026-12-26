@@ -59,6 +59,7 @@ QR_CODE_TTL_SECONDS = 5 * 60
 LONG_POLL_TIMEOUT_SECONDS = 25
 LONG_POLL_MAX_TIMEOUT_SECONDS = 60
 LONG_POLL_POLL_INTERVAL_SECONDS = 0.25
+MAX_PRINT_REQUEST_SIZE_BYTES = 25 * 1024 * 1024
 
 
 def _get_owned_request_or_404(
@@ -258,6 +259,7 @@ def _serialize_request(session: Session, print_request: Print_Requests) -> Print
         user_id=print_request.user_id,
         status=print_request.status,
         total_cost_centavos=print_request.total_cost_centavos,
+        total_file_size_bytes=sum(file_record.file_size or 0 for file_record in files),
         created_at=print_request.created_at,
         updated_at=print_request.updated_at,
         files=[FileRecordRead.model_validate(file_record) for file_record in files],
@@ -330,6 +332,28 @@ def _has_duplicate_file_in_request(
                     existing_file.id,
                 )
     return False
+
+
+def _ensure_request_size_within_limit(
+    session: Session,
+    print_request: Print_Requests,
+    incoming_size_bytes: int,
+) -> None:
+    existing_size_bytes = (
+        print_request_sql.get_active_file_size_bytes(session, print_request.id)
+        if print_request.id is not None
+        else 0
+    )
+
+    if existing_size_bytes + incoming_size_bytes > MAX_PRINT_REQUEST_SIZE_BYTES:
+        limit_mib = MAX_PRINT_REQUEST_SIZE_BYTES / (1024 * 1024)
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=(
+                f"Print request size limit is {limit_mib:g} MiB. "
+                "Delete a file from this request before adding another."
+            ),
+        )
 
 
 def _prepare_upload(
@@ -520,6 +544,7 @@ def upload_file(
         copies,
         paper_size_id,
     )
+    _ensure_request_size_within_limit(session, print_request, len(data))
     return _persist_upload(
         session,
         print_request,

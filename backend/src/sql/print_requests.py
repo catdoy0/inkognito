@@ -74,6 +74,16 @@ def list_active_files(session: Session, request_id: int) -> list[File_Records]:
     )
 
 
+def get_active_file_size_bytes(session: Session, request_id: int) -> int:
+    total = session.exec(
+        select(func.coalesce(func.sum(File_Records.file_size), 0)).where(
+            File_Records.print_requests_id == request_id,
+            File_Records.status == FileStatus.AVAILABLE,
+        )
+    ).one()
+    return int(total or 0)
+
+
 def get_active_file(
     session: Session,
     request_id: int,

@@ -172,6 +172,7 @@ def test_upload_cart_update_delete_flow(cart_env):
     request_id = body["id"]
     assert body["status"] == "DRAFT"
     assert body["total_cost_centavos"] == 2200  # (1000 + 100) * 2
+    assert body["total_file_size_bytes"] == len(black_png)
     assert len(body["files"]) == 1
     first_file = body["files"][0]
     assert first_file["original_filename"] == "black.png"
@@ -205,6 +206,7 @@ def test_upload_cart_update_delete_flow(cart_env):
     )
     assert second.status_code == 201
     assert second.json()["total_cost_centavos"] == 3800  # 2200 + (1500 + 100)
+    assert second.json()["total_file_size_bytes"] == len(black_png) + len(white_png)
 
     updated = client.patch(
         f"/print-requests/update_print_request_file/{request_id}/{file_id}",
@@ -242,6 +244,7 @@ def test_upload_cart_update_delete_flow(cart_env):
     assert len(deleted.json()["files"]) == 1
     assert deleted.json()["files"][0]["original_filename"] == "white.png"
     assert deleted.json()["total_cost_centavos"] == 1600
+    assert deleted.json()["total_file_size_bytes"] == len(white_png)
     assert not stored_path.exists()
 
     with Session(cart_env.engine) as session:
@@ -307,6 +310,51 @@ def test_upload_can_create_draft_and_append_in_one_request(cart_env):
     with Session(cart_env.engine) as session:
         assert len(session.exec(select(Print_Requests)).all()) == 1
         assert len(session.exec(select(File_Records)).all()) == 2
+
+
+def test_upload_rejects_file_that_would_exceed_request_size_limit(
+    cart_env,
+    monkeypatch,
+):
+    first_bytes = _png_bytes((255, 255, 255))
+    next_bytes = _png_bytes((0, 0, 0))
+    monkeypatch.setattr(
+        print_request_routes,
+        "MAX_PRINT_REQUEST_SIZE_BYTES",
+        len(first_bytes) + len(next_bytes) - 1,
+    )
+
+    first = cart_env.client.post(
+        "/print-requests/upload_file",
+        files={"file": ("white.png", first_bytes, "image/png")},
+        data={"paper_size_id": str(cart_env.paper_id), "color_mode": "COLOR"},
+    )
+    assert first.status_code == 201
+    request_id = first.json()["id"]
+
+    rejected = cart_env.client.post(
+        "/print-requests/upload_file",
+        files={"file": ("black.png", next_bytes, "image/png")},
+        data={
+            "print_request_id": str(request_id),
+            "paper_size_id": str(cart_env.paper_id),
+            "color_mode": "COLOR",
+        },
+    )
+    assert rejected.status_code == 413
+    assert rejected.json()["detail"].endswith(
+        "Delete a file from this request before adding another."
+    )
+
+    current = cart_env.client.get(
+        f"/print-requests/get_print_request/{request_id}"
+    )
+    assert current.status_code == 200
+    assert len(current.json()["files"]) == 1
+    assert current.json()["total_file_size_bytes"] == len(first_bytes)
+    with Session(cart_env.engine) as session:
+        records = session.exec(select(File_Records)).all()
+        assert len(records) == 1
 
 
 def test_upload_reuses_single_draft_and_allows_duplicate_filenames(cart_env):

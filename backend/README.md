@@ -131,6 +131,10 @@ Cart endpoints (owner-authenticated with a registered bearer token):
   The file is validated, priced, and stored immediately before the request
   succeeds, then added to `File_Records` and summed into
   `Print_Requests.total_cost_centavos`. A failed upload does not create a draft.
+  Cart responses include `total_file_size_bytes`, computed from the sizes of
+  active file records; it is not separately stored on `Print_Requests`.
+  The combined active-file size is limited to 25 MiB. An upload that would exceed
+  the limit is rejected with `413`; the user must delete a file before adding another.
 - `PATCH /print-requests/update_print_request_file/{print_request_id}/{file_id}` — update `copies`, `color_mode`, or
   `paper_size_id` as JSON and reprice from the stored upload
 - `DELETE /print-requests/delete_print_request_file/{print_request_id}/{file_id}` — soft-delete the record, remove the
