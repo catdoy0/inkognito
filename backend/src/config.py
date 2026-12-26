@@ -68,6 +68,9 @@ PAYMONGO_WEBHOOK_SECRET = os.getenv("PAYMONGO_WEBHOOK_SECRET")
 
 TURNSTILE_SECRET_KEY = os.getenv("TURNSTILE_SECRET_KEY")
 
+APP_ENV = os.getenv("APP_ENV", "production").strip().lower()
+IS_DEVELOPMENT = APP_ENV == "development"
+
 CORS_ORIGINS = [
     origin.strip()
     for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
@@ -87,6 +90,9 @@ AUTH_COOKIE_OPTIONS = {
 
 
 def validate_config():
+    if APP_ENV not in {"development", "production"}:
+        raise RuntimeError("APP_ENV must be 'development' or 'production'")
+
     required = {
         "DATABASE_URL": DATABASE_URL,
         # "JWT_SECRET": JWT_SECRET,

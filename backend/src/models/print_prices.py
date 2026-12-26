@@ -3,9 +3,13 @@ from decimal import Decimal
 
 from sqlmodel import Column, Field, Numeric, SQLModel
 
+from src.models.enums import ColorMode
+
 
 class Print_Prices(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
+
+    color_mode: ColorMode = Field(index=True)
 
     min_coverage: Decimal = Field(sa_column=Column(Numeric(5, 2), nullable=False))
     max_coverage: Decimal | None = Field(
