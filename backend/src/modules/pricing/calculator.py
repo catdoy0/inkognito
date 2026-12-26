@@ -47,10 +47,10 @@ def find_price_band(
     matches = [
         band
         for band in price_bands
-        if band.is_active
-        and band.color_mode == color_mode
-        and band.min_coverage <= coverage
-        and (band.max_coverage is None or coverage < band.max_coverage)
+            if band.is_active
+            and band.color_mode == color_mode
+            and band.min_coverage <= coverage
+            and (band.max_coverage is None or coverage < band.max_coverage)
     ]
 
     if not matches:
