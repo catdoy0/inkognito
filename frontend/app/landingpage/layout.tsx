@@ -22,7 +22,6 @@ export default function LandingLayout({ children }: LayoutProps<"/landingpage">)
 
   const handleAuthenticated = useCallback(() => {
     setIsAuthOpen(false);
-    window.location.assign("/dashboard");
   }, []);
 
   return (

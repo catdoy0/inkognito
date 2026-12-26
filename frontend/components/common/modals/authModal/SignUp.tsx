@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 import { checkEmailTaken } from "@/api/auth-api";
 import { TURNSTILE_SITE_KEY } from "@/api/config";
@@ -13,6 +13,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { signInWithGoogle, signUp } from "@/reduxStore/authSlice";
 import { useAppDispatch } from "@/reduxStore/hooks";
 import { validateConfirmPassword, validateEmail, validatePassword } from "@/app/auth/_components/validation";
+import { TurnstileInstance } from "@marsidev/react-turnstile";
 
 export interface SignUpProps {
   onAuthenticated: () => void;
@@ -42,8 +43,11 @@ export default function SignUp({
   const [confirmPasswordError, setConfirmPasswordError] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
   const [turnstileToken, setTurnstileToken] = useState("");
   const turnstileRequired = Boolean(TURNSTILE_SITE_KEY);
+  const turnstileRef = useRef<TurnstileInstance | null>(null);
+
   const googleEnabled = Boolean(process.env.GOOGLE_CLIENT_ID) || Boolean(onGoogleCredential);
 
   async function checkEmail() {
@@ -91,12 +95,15 @@ export default function SignUp({
       }
 
       await dispatch(signUp({
+        turnstile_token: turnstileToken,
         email: email.trim(),
         password,
         confirm_password: confirmPassword,
       })).unwrap();
       onAuthenticated();
     } catch (cause) {
+      setTurnstileToken("");
+      turnstileRef.current?.reset();
       setError(getErrorMessage(cause, "Unable to create your account. Please try again."));
     } finally {
       setSubmitting(false);
@@ -188,6 +195,7 @@ export default function SignUp({
         />
 
         <TurnstileWidget
+          ref={turnstileRef}
           onSuccess={setTurnstileToken}
           onExpire={() => setTurnstileToken("")}
           onError={() => {
@@ -223,7 +231,8 @@ export default function SignUp({
           <GoogleSignInButton
             onCredential={handleGoogleCredential}
             onError={handleGoogleError}
-            disabled={submitting || (turnstileRequired && !turnstileToken)}
+            //disabled={submitting || (turnstileRequired && !turnstileToken)}
+            disabled={submitting}
             isDark={isDark}
             intent="signup"
           />

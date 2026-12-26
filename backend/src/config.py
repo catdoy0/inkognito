@@ -66,6 +66,22 @@ PAYMONGO_API_BASE= os.getenv("PAYMONGO_API_BASE", "https://api.paymongo.com/v1")
 PAYMONGO_RETURN_URL= os.getenv("PAYMONGO_RETURN_URL", "http://localhost:5173/dashboard/top-up")
 PAYMONGO_WEBHOOK_SECRET = os.getenv("PAYMONGO_WEBHOOK_SECRET")
 
+TURNSTILE_SECRET_KEY = os.getenv("TURNSTILE_SECRET_KEY")
+
+APP_ENV = os.getenv("APP_ENV", "production").strip().lower()
+IS_DEVELOPMENT = APP_ENV == "development"
+
+PRICING_DPI = int(os.getenv("PRICING_DPI", "67"))
+PRICING_MAX_PAGES = int(os.getenv("PRICING_MAX_PAGES", "20"))
+MAX_PRINT_REQUEST_SIZE_BYTES = 25 * 1024 * 1024
+
+_BACKEND_DIR = Path(__file__).resolve().parents[1]
+_storage_dir_env = os.getenv("FILE_STORAGE_DIR", "uploads").strip() or "uploads"
+_storage_dir = Path(_storage_dir_env).expanduser()
+if not _storage_dir.is_absolute():
+    _storage_dir = _BACKEND_DIR / _storage_dir
+FILE_STORAGE_DIR = _storage_dir.resolve()
+
 CORS_ORIGINS = [
     origin.strip()
     for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
@@ -85,6 +101,13 @@ AUTH_COOKIE_OPTIONS = {
 
 
 def validate_config():
+    if APP_ENV not in {"development", "production"}:
+        raise RuntimeError("APP_ENV must be 'development' or 'production'")
+    if PRICING_DPI <= 0:
+        raise RuntimeError("PRICING_DPI must be a positive integer")
+    if PRICING_MAX_PAGES <= 0:
+        raise RuntimeError("PRICING_MAX_PAGES must be a positive integer")
+
     required = {
         "DATABASE_URL": DATABASE_URL,
         # "JWT_SECRET": JWT_SECRET,

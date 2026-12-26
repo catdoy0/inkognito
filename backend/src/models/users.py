@@ -12,7 +12,7 @@ class Users(SQLModel, table=True):
     last_name: str | None = Field(default=None, max_length=50)
     email: str = Field(max_length=255, unique=True, index=True)
 
-    password_hash: str | None = Field(max_length=255, nullable=True)
+    password_hash: str | None = Field(default=None, max_length=255, nullable=True) # no password for oauth sign up new account
     oauth_provider: str | None = Field(default=None, max_length=50)
     oauth_id: str | None = Field(default=None, max_length=500)
     avatar_url: str | None = Field(default=None, max_length=500)
@@ -29,7 +29,7 @@ class Users(SQLModel, table=True):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     updated_at: datetime | None = None
-    last_sign_in: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    last_sign_in: datetime | None = None
 
 
 # probably better if oauth stuff is separated so users can associate multiple oauth to a single account

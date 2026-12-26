@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from sqlmodel import Session, col, delete, func, select
 
 from src.database import engine
-from src.models.refresh_sessions import Refresh_Session
+from src.models.refresh_sessions import Refresh_Sessions
 from src.models.users import Users
 from src.modules.auth.tokens import hash_refresh_token
 
@@ -73,11 +73,11 @@ def add_user(user: Users) -> Users:
 
 
 
-def get_refresh_by_raw_token(raw_token: str) -> Refresh_Session | None:
+def get_refresh_by_raw_token(raw_token: str) -> Refresh_Sessions | None:
     with Session(engine) as s:
         return s.exec(
-            select(Refresh_Session).where(
-                Refresh_Session.token_hash == hash_refresh_token(raw_token)
+            select(Refresh_Sessions).where(
+                Refresh_Sessions.token_hash == hash_refresh_token(raw_token)
             )
         ).first()
 
@@ -85,7 +85,7 @@ def get_refresh_by_raw_token(raw_token: str) -> Refresh_Session | None:
 def add_refresh(user_id: int, token: str, expires_at: datetime) -> None:
     with Session(engine) as s:
         s.add(
-            Refresh_Session(
+            Refresh_Sessions(
                 user_id=user_id,
                 token_hash=hash_refresh_token(token),
                 expires_at=expires_at,
@@ -96,7 +96,7 @@ def add_refresh(user_id: int, token: str, expires_at: datetime) -> None:
 
 def delete_refresh(row_id: int) -> None:
     with Session(engine) as s:
-        row = s.get(Refresh_Session, row_id)
+        row = s.get(Refresh_Sessions, row_id)
         if row:
             s.delete(row)
             s.commit()
@@ -104,7 +104,7 @@ def delete_refresh(row_id: int) -> None:
 
 # def update_refresh_expiry(row_id: int, new_expiry: datetime) -> None:
 #     with Session(engine) as s:
-#         row = s.get(Refresh_Session, row_id)
+#         row = s.get(Refresh_Sessions, row_id)
 #         if row:
 #             row.expires_at = new_expiry
 #             s.commit()
@@ -116,11 +116,11 @@ def rotate_refresh(
 ) -> None:
     """Delete the used refresh row and insert its replacement in one transaction."""
     with Session(engine) as s:
-        old = s.get(Refresh_Session, row_id)
+        old = s.get(Refresh_Sessions, row_id)
         if old:
             s.delete(old)
         s.add(
-            Refresh_Session(
+            Refresh_Sessions(
                 user_id=user_id,
                 token_hash=hash_refresh_token(new_token),
                 expires_at=expires_at,
@@ -132,8 +132,8 @@ def rotate_refresh(
 def delete_expired_refresh() -> None:
     with Session(engine) as s:
         s.exec(
-            delete(Refresh_Session).where(
-                col(Refresh_Session.expires_at) <= datetime.now(timezone.utc)
+            delete(Refresh_Sessions).where(
+                col(Refresh_Sessions.expires_at) <= datetime.now(timezone.utc)
             )
         )
 

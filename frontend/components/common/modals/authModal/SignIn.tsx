@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 import { TURNSTILE_SITE_KEY } from "@/api/config";
 import CommonButton from "@/components/common/widgets/CommonButton";
@@ -11,6 +11,7 @@ import TurnstileWidget from "@/components/common/widgets/TurnstileWidget";
 import { useTheme } from "@/context/ThemeContext";
 import { signIn, signInWithGoogle } from "@/reduxStore/authSlice";
 import { useAppDispatch } from "@/reduxStore/hooks";
+import { TurnstileInstance } from "@marsidev/react-turnstile";
 
 export interface SignInProps {
   onAuthenticated: () => void;
@@ -36,8 +37,11 @@ export default function SignIn({
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
   const [turnstileToken, setTurnstileToken] = useState("");
   const turnstileRequired = Boolean(TURNSTILE_SITE_KEY);
+  const turnstileRef = useRef<TurnstileInstance | null>(null);
+
   const googleEnabled = Boolean(process.env.GOOGLE_CLIENT_ID) || Boolean(onGoogleCredential);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -57,9 +61,11 @@ export default function SignIn({
         return;
       }
 
-      await dispatch(signIn({ email: email.trim(), password })).unwrap();
+      await dispatch(signIn({ email: email.trim(), password, turnstileToken })).unwrap();
       onAuthenticated();
     } catch (cause) {
+      setTurnstileToken("");
+      turnstileRef.current?.reset();
       setError(getErrorMessage(cause, "Unable to sign in. Please try again."));
     } finally {
       setSubmitting(false);
@@ -126,6 +132,7 @@ export default function SignIn({
         />
 
         <TurnstileWidget
+          ref={turnstileRef}
           onSuccess={setTurnstileToken}
           onExpire={() => setTurnstileToken("")}
           onError={() => {
@@ -160,7 +167,8 @@ export default function SignIn({
           <GoogleSignInButton
             onCredential={handleGoogleCredential}
             onError={handleGoogleError}
-            disabled={submitting || (turnstileRequired && !turnstileToken)}
+            //disabled={submitting || (turnstileRequired && !turnstileToken)}
+            disabled={submitting}
             isDark={isDark}
             intent="signin"
           />

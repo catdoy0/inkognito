@@ -14,6 +14,7 @@ export interface AuthSession {
 }
 
 export interface SignUpPayload {
+  turnstile_token: string;
   first_name?: string;
   last_name?: string;
   email: string;

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Cookie, HTTPException, Request, Response, status
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2 import id_token
@@ -12,7 +12,7 @@ from src.modules.auth.auth import (
     signin_user,
     signup_user,
 )
-from src.modules.auth.dependencies import get_current_user
+from src.modules.auth.dependencies import get_current_user, verify_turnstile_token
 from src.modules.auth.google_oauth import signin_google_user
 from src.schemas.auth import (
     AuthResponse,
@@ -62,13 +62,29 @@ def _auth_payload(
 
 
 @router.post("/signup", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
-def signup(data: SignUpRequest, response: Response) -> dict:
+async def signup(
+    data: SignUpRequest,
+    response: Response,
+    request: Request,
+) -> dict:
+    await verify_turnstile_token(
+        data.turnstile_token,
+        request.client.host if request.client else None,
+    )
     user, access_token, refresh_token = signup_user(data)
     return _auth_payload(response, user, access_token, refresh_token)
 
 
 @router.post("/signin", response_model=AuthResponse)
-def signin(data: LoginRequest, response: Response) -> dict:
+async def signin(
+    data: LoginRequest,
+    response: Response,
+    request: Request,
+) -> dict:
+    await verify_turnstile_token(
+        data.turnstile_token,
+        request.client.host if request.client else None,
+    )
     user, access_token, refresh_token = signin_user(data)
     return _auth_payload(response, user, access_token, refresh_token)
 

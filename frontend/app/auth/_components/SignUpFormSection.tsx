@@ -72,6 +72,7 @@ export default function SignUpFormSection() {
         return;
       }
       await dispatch(signUp({
+        turnstile_token: turnstileToken,
         email: email.trim(),
         password,
         confirm_password: confirmPassword,
