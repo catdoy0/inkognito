@@ -8,6 +8,7 @@ from src.models.printers import Printers
 from src.models.users import Users
 from src.modules.auth.passwords import verify_password
 from src.modules.printer_auth import hash_device_token
+from src.config import MAX_FILE_SIZE_BYTES
 from src.routes import dev as dev_routes
 from src.routes.dev import router as dev_router
 from src.sql import dev as dev_sql
@@ -168,3 +169,24 @@ def test_dev_printer_routes_read_and_rotate_device_token(monkeypatch):
     assert hidden.status_code == 404
     hidden_read = client.get(f"/dev/get_printer/{body['printer_id']}")
     assert hidden_read.status_code == 404
+
+
+def test_dev_preview_pricing_enforces_file_size_limit(monkeypatch):
+    monkeypatch.setattr(dev_routes, "IS_DEVELOPMENT", True)
+    app = FastAPI()
+    app.include_router(dev_router, prefix="/dev")
+    client = TestClient(app)
+
+    response = client.post(
+        "/dev/preview_pricing",
+        files={
+            "file": (
+                "too-large.png",
+                b"x" * (MAX_FILE_SIZE_BYTES + 1),
+                "image/png",
+            )
+        },
+    )
+
+    assert response.status_code == 413
+    assert response.json()["detail"] == "File size limit is 10 MiB."

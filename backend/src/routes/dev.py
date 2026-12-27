@@ -1,7 +1,7 @@
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
 from sqlmodel import Session, select
 
-from src.config import IS_DEVELOPMENT
+from src.config import IS_DEVELOPMENT, MAX_FILE_SIZE_BYTES
 from src.database import engine
 from src.models.enums import ColorMode
 from src.models.paper_sizes import Paper_Sizes
@@ -326,6 +326,12 @@ def preview_pricing(
     _ensure_development_mode()
 
     data = file.file.read()
+    if len(data) > MAX_FILE_SIZE_BYTES:
+        limit_mib = MAX_FILE_SIZE_BYTES / (1024 * 1024)
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"File size limit is {limit_mib:g} MiB.",
+        )
     with Session(engine) as session:
         if paper_size_id is None:
             paper_size = session.exec(

@@ -155,6 +155,7 @@ def claim_print_request(
     print_request = printer_sql.get_print_request_by_qr_token(
         session,
         data.qr_token,
+        for_update=True,
     )
     if print_request is None:
         raise HTTPException(
@@ -199,6 +200,11 @@ def claim_print_request(
         )
 
     now = datetime.now(UTC)
+    if is_qr_expired(print_request.qr_expires_at, now):
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail="QR code has expired",
+        )
     try:
         printer_sql.claim_print_request_and_debit(
             session,

@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from PIL import Image, UnidentifiedImageError
 
-from src.config import FILE_STORAGE_DIR
+from src.config import FILE_STORAGE_DIR, MAX_IMAGE_PIXELS
 from src.models.enums import FileType
 from src.modules.pricing import InvalidFileError, UnsupportedFileError
 
@@ -38,7 +38,15 @@ def inspect_file_bytes(data: bytes) -> FileMetadata:
 
     try:
         with Image.open(BytesIO(data)) as image:
+            if image.width * image.height > MAX_IMAGE_PIXELS:
+                raise InvalidFileError(
+                    f"Image exceeds the {MAX_IMAGE_PIXELS} pixel limit"
+                )
             image_format = image.format
+    except InvalidFileError:
+        raise
+    except Image.DecompressionBombError as exc:
+        raise InvalidFileError("Image dimensions are too large") from exc
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise InvalidFileError("Could not read image file") from exc
 

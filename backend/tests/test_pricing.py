@@ -145,12 +145,20 @@ def test_png_and_jpeg_bytes_are_analyzed():
     ) == [Decimal("0.0000")]
 
 
-def test_rejects_empty_corrupt_and_unsupported_files():
+def test_rejects_empty_corrupt_and_unsupported_files(monkeypatch):
+    from src.modules.pricing import analysis as pricing_analysis
+
     with pytest.raises(InvalidFileError):
         analyze_file_bytes(b"", ColorMode.COLOR)
 
     with pytest.raises(InvalidFileError):
         analyze_file_bytes(b"not a real image", ColorMode.COLOR)
+
+    monkeypatch.setattr(pricing_analysis, "MAX_IMAGE_PIXELS", 100)
+    buffer = BytesIO()
+    Image.new("RGB", (20, 20), (255, 255, 255)).save(buffer, format="PNG")
+    with pytest.raises(InvalidFileError, match="pixel limit"):
+        analyze_file_bytes(buffer.getvalue(), ColorMode.COLOR)
 
     gif_buffer = BytesIO()
     Image.new("RGB", (10, 10), (255, 255, 255)).save(gif_buffer, format="GIF")

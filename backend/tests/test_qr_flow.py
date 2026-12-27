@@ -12,6 +12,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
+from sqlalchemy import update
 from sqlmodel import Session, SQLModel, create_engine, select
 
 import src.models  # noqa: F401
@@ -37,6 +38,7 @@ from src.modules.auth.dependencies import require_registered_user
 from src.modules.printer_auth import hash_device_token
 from src.modules.qr import hash_qr_token
 from src.routes import print_requests as print_request_routes
+from src.routes import printers as printer_routes
 from src.routes.printers import router as printers_router
 from src.routes.print_requests import router as print_requests_router
 
@@ -421,6 +423,45 @@ def test_expired_unused_qr_reopens_on_read_and_direct_regenerate(qr_env):
     assert direct.json()["status"] == PrintRequestStatus.READY.value
 
 
+def test_expired_reopen_does_not_overwrite_concurrently_claimed_request(qr_env):
+    uploaded = _upload_png(qr_env, (255, 255, 255))
+    request_id = uploaded["id"]
+    generated = qr_env.client.post(f"/print-requests/generate_qr/{request_id}")
+    assert generated.status_code == 200
+    _expire_qr(qr_env, request_id)
+
+    claimed_at = datetime.now(UTC)
+    with Session(qr_env.engine, expire_on_commit=False) as session:
+        stale = session.get(Print_Requests, request_id)
+        assert stale is not None
+        assert stale.status == PrintRequestStatus.READY
+        assert stale.qr_expires_at is not None
+
+        # Simulate a claim committing after this session loaded the READY row.
+        session.exec(
+            update(Print_Requests)
+            .where(Print_Requests.id == request_id)  # type: ignore[arg-type]
+            .values(
+                status=PrintRequestStatus.PRINTING,
+                qr_claimed_at=claimed_at,
+                qr_used_at=claimed_at,
+            )
+            .execution_options(synchronize_session=False)
+        )
+        session.commit()
+        assert stale.status == PrintRequestStatus.READY
+
+        reopened = print_request_routes._reopen_expired_unused_ready_if_needed(
+            session,
+            stale,
+        )
+        assert reopened is False
+        assert stale.status == PrintRequestStatus.PRINTING
+        assert stale.qr_claimed_at is not None
+        assert stale.qr_used_at is not None
+        assert stale.qr_token_hash == hash_qr_token(generated.json()["qr_token"])
+
+
 def test_claimed_ready_request_cannot_be_reopened(qr_env):
     client = qr_env.client
     first = _upload_png(qr_env, (255, 255, 255))
@@ -564,6 +605,40 @@ def test_printer_claim_rejects_bad_auth_qr_expiry_and_insufficient_credits(qr_en
         user = session.get(Users, qr_env.user1_id)
         assert user is not None
         assert user.credits_centavos == 1000
+
+
+def test_printer_claim_returns_gone_if_qr_expires_during_archive_build(qr_env, monkeypatch):
+    uploaded = _upload_png(qr_env, (255, 255, 255))
+    request_id = uploaded["id"]
+    generated = qr_env.client.post(f"/print-requests/generate_qr/{request_id}")
+    qr_token = generated.json()["qr_token"]
+    real_now = datetime.now(UTC)
+
+    class _ExpiredDuringBuildDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            moment = real_now + timedelta(minutes=10)
+            if tz is None:
+                return moment.replace(tzinfo=None)
+            return moment.astimezone(tz)
+
+    monkeypatch.setattr(printer_routes, "datetime", _ExpiredDuringBuildDatetime)
+
+    expired = _claim_print_request(qr_env, qr_token)
+    assert expired.status_code == 410
+    assert expired.json()["detail"] == "QR code has expired"
+
+    with Session(qr_env.engine) as session:
+        record = session.get(Print_Requests, request_id)
+        assert record is not None
+        assert record.status == PrintRequestStatus.READY
+        assert record.qr_claimed_at is None
+        assert record.qr_used_at is None
+        user = session.get(Users, qr_env.user1_id)
+        assert user is not None
+        assert user.credits_centavos == 5000
+        assert session.exec(select(Wallet_Transactions)).all() == []
+        assert session.exec(select(Print_Jobs)).all() == []
 
 
 def test_printer_report_print_result_updates_request_job_and_is_idempotent(qr_env):

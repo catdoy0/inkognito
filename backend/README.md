@@ -20,7 +20,7 @@ how to make local postgres db:
 CREATE DATABASE inkoginto;
 \c inkoginto
 CREATE USER inkognito_user WITH PASSWORD 'your_password_here';
-ALTER DATABASE drms OWNER TO inkognito_user;
+ALTER DATABASE inkoginto OWNER TO inkognito_user;
 ALTER ROLE inkognito_user CREATEDB;
 
 put this into your .env
@@ -67,6 +67,10 @@ only in development:
   printer row has no stored raw token yet
 - `DELETE /dev/delete_printer/{printer_id}` — deactivate the printer instead of
   physically deleting its row, preserving print-request references
+- `POST /dev/change_user_password/{user_id}` — set a password for a user, including Google OAuth accounts created without one
+- `POST /dev/adjust_user_credits/{user_id}` — signed `amount_centavos` adjustment, recorded as a `Wallet_Transactions` `ADJUSTMENT`
+- `POST /dev/seed_defaults` — idempotently adds default paper sizes and print price bands when those tables are empty/missing
+- `POST /dev/preview_pricing` — multipart pricing preview (also limited to 10 MiB per file)
 
 Development printer rows keep the raw `device_token` alongside its SHA-256 hash
 so the token can be read again from the `/dev` routes. Claim authentication still
@@ -74,10 +78,6 @@ looks up printers by hash and never returns the raw token from non-dev endpoints
 Rotate a printer's token if it may have been exposed. If upgrading an existing
 database, run `alembic upgrade head` to add the `printers.device_token` column;
 existing printers return `device_token: null` until rotated.
-- `POST /dev/change_user_password/{user_id}` — set a password for a user, including Google OAuth accounts created without one
-- `POST /dev/adjust_user_credits/{user_id}` — signed `amount_centavos` adjustment, recorded as a `Wallet_Transactions` `ADJUSTMENT`
-- `POST /dev/seed_defaults` — idempotently adds default paper sizes and print price bands when those tables are empty/missing
-- `POST /dev/preview_pricing` — multipart pricing preview
 
 Print price bands are stored per `color_mode` and coverage range (`min_coverage`
 inclusive, `max_coverage` exclusive; `max_coverage=null` is open-ended). Overlapping
@@ -127,13 +127,16 @@ cleared) when checked by `get_print_request`, `list_print_requests`, `wait_for_c
 `status: DRAFT`, `expired: true` the first time it notices expiry. Claimed requests
 remain locked.
 
-There are no application or database locks around cart requests. Every
-`generate_qr` call on a draft or an unclaimed `READY` request creates a fresh token and
-resets its expiry; the previous token is invalidated. Claimed/used requests cannot be
-regenerated. Repeated identical uploads are rejected by comparing the uploaded bytes
-against active files in the draft (`CHECK_FOR_DUPLICATE_FILES`). Two QR-generation
-requests arriving at exactly the same time can still race; this simple flow does not
-promise exactly-once behavior for simultaneous requests.
+Cart mutations (`upload_file`, update/delete, `generate_qr`) and printer claims
+lock the affected print-request row with `SELECT ... FOR UPDATE` before checking or
+changing its state, so a claim cannot race with reopening or refreshing an unclaimed
+`READY` request. Every `generate_qr` call on a draft or an unclaimed `READY` request
+creates a fresh token and resets its expiry; the previous token is invalidated.
+Claimed/used requests cannot be regenerated. Repeated identical uploads are rejected
+by comparing the uploaded bytes against active files in the draft
+(`CHECK_FOR_DUPLICATE_FILES`). Concurrent first uploads by the same user when no
+draft exists can still race and create two draft rows because there is no unique
+partial index on active drafts.
 
 Cart endpoints (owner-authenticated with a registered bearer token):
 
@@ -180,7 +183,8 @@ Cart endpoints (owner-authenticated with a registered bearer token):
   with printer/request IDs, paper and file settings, total size, and per-file
   `sha256` checksums, plus the original files under `files/`.
   Invalid printer tokens return `401`; invalid QR tokens `404`; already-claimed or
-  changed requests `409`; expired QR tokens `410`; insufficient credits `402`.
+  changed requests `409`; expired QR tokens `410` (including expiry while the archive
+  is being built, with no debit); insufficient credits `402`.
   File bytes are read from private storage; server storage paths are not exposed.
   The database claim/debit commits before the ZIP response is sent, so an interrupted
   download can leave a charged request in `PRINTING`; the kiosk can report the job

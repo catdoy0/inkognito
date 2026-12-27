@@ -54,12 +54,15 @@ def get_printer_by_device_token(
 def get_print_request_by_qr_token(
     session: Session,
     qr_token: str,
+    *,
+    for_update: bool = False,
 ) -> Print_Requests | None:
-    return session.exec(
-        select(Print_Requests).where(
-            Print_Requests.qr_token_hash == hash_qr_token(qr_token)
-        )
-    ).first()
+    statement = select(Print_Requests).where(
+        Print_Requests.qr_token_hash == hash_qr_token(qr_token)
+    )
+    if for_update:
+        statement = statement.with_for_update()
+    return session.exec(statement).first()
 
 
 def list_active_files_with_paper_sizes(
@@ -171,7 +174,11 @@ def record_print_result(
     Repeating the same result is idempotent; a conflicting terminal result is
     rejected so two printers or stale clients cannot rewrite history.
     """
-    print_request = session.get(Print_Requests, print_request_id)
+    print_request = session.exec(
+        select(Print_Requests)
+        .where(Print_Requests.id == print_request_id)
+        .with_for_update()
+    ).first()
     if (
         print_request is None
         or print_request.claimed_by_printer_id != printer_id
