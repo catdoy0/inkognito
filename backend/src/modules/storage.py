@@ -1,3 +1,5 @@
+import logging
+import shutil
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from io import BytesIO
@@ -5,12 +7,16 @@ from pathlib import Path
 from uuid import uuid4
 
 from PIL import Image, UnidentifiedImageError
+from sqlmodel import Session, select
 
 from src.config import FILE_STORAGE_DIR, MAX_IMAGE_PIXELS
-from src.models.enums import FileType
+from src.database import engine
+from src.models.enums import FileType, PrintRequestStatus
+from src.models.print_requests import Print_Requests
 from src.modules.pricing import InvalidFileError, UnsupportedFileError
 
 STORAGE_DIR = FILE_STORAGE_DIR
+logger = logging.getLogger(__name__)
 
 
 class StorageError(Exception):
@@ -118,3 +124,28 @@ def delete_file(relative_path: str) -> None:
         target.unlink(missing_ok=True)
     except OSError as exc:
         raise StorageError("Could not delete stored file") from exc
+
+
+def delete_completed_print_request_uploads() -> None:
+    """Delete stored uploads for all COMPLETED print requests."""
+    with Session(engine) as session:
+        request_ids = session.exec(
+            select(Print_Requests.id).where(
+                Print_Requests.status == PrintRequestStatus.COMPLETED
+            )
+        ).all()
+
+    for request_id in request_ids:
+        if request_id is None:
+            continue
+        try:
+            target = resolve_stored_path(f"print_requests/{request_id}")
+            if target.is_dir():
+                shutil.rmtree(target)
+            elif target.exists():
+                target.unlink()
+        except (OSError, StorageError):
+            logger.warning(
+                "Could not delete uploads for completed print request %s",
+                request_id,
+            )
