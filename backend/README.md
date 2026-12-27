@@ -36,10 +36,14 @@ Main flow of backend
 3. Frontend renders `qr_token` as a QR code. Client long-polls
    `GET /print-requests/wait_for_claim/{print_request_id}` until the request is
    claimed, expires, or the poll times out.
-4. Kiosk scans the QR code and sends the scanned token to the kiosk claim endpoint.
-   The server verifies the token and expiry, deducts the client's credits, and
-   returns the client's files for printing. (The kiosk claim endpoint is the next
-   backend step.)
+4. Kiosk scans the QR code and calls `POST /printers/claim_print_request` with the
+   scanned token and its own `device_token`. The server authenticates the printer,
+   verifies the QR token and expiry, atomically marks the request `PRINTING`,
+   deducts the client's credits, and returns a ZIP with `manifest.json` and the
+   client's files for printing.
+5. After the job finishes (or fails), the kiosk calls
+   `POST /printers/report_print_result` to mark the request `COMPLETED` or
+   `CANCELLED` and record the print-job outcome.
 
 
 ## Development mode
@@ -54,14 +58,22 @@ only in development:
 - `GET /dev/list_print_prices`, `POST /dev/create_print_price`, `PATCH /dev/update_print_price/{price_id}`, `DELETE /dev/delete_print_price/{price_id}`
 - `GET /dev/list_users`
 - `GET /dev/list_printers`, `GET /dev/get_printer/{printer_id}` — read printer
-  metadata (never the token or hash)
-- `POST /dev/create_printer` — create a printer and return its device token once;
-  the database stores only the token hash
+  metadata including the raw `device_token` so a kiosk can be provisioned again;
+  the token hash is never exposed
+- `POST /dev/create_printer` — create a printer and return its raw `device_token`
 - `PATCH /dev/update_printer/{printer_id}` — update printer metadata or activation
 - `POST /dev/rotate_printer_device_token/{printer_id}` — invalidate the old token
-  and return a new one once
+  and return a new raw one; use this if a token is compromised or if an older
+  printer row has no stored raw token yet
 - `DELETE /dev/delete_printer/{printer_id}` — deactivate the printer instead of
   physically deleting its row, preserving print-request references
+
+Development printer rows keep the raw `device_token` alongside its SHA-256 hash
+so the token can be read again from the `/dev` routes. Claim authentication still
+looks up printers by hash and never returns the raw token from non-dev endpoints.
+Rotate a printer's token if it may have been exposed. If upgrading an existing
+database, run `alembic upgrade head` to add the `printers.device_token` column;
+existing printers return `device_token: null` until rotated.
 - `POST /dev/change_user_password/{user_id}` — set a password for a user, including Google OAuth accounts created without one
 - `POST /dev/adjust_user_credits/{user_id}` — signed `amount_centavos` adjustment, recorded as a `Wallet_Transactions` `ADJUSTMENT`
 - `POST /dev/seed_defaults` — idempotently adds default paper sizes and print price bands when those tables are empty/missing
@@ -131,7 +143,7 @@ Cart endpoints (owner-authenticated with a registered bearer token):
 - `POST /print-requests/upload_file` — multipart upload for immediate
   verification/pricing/storage; creates a `DRAFT` when `print_request_id` is omitted,
   or appends to the caller's existing draft when supplied. Fields:
-  - `file`: PDF, PNG, or JPEG
+  - `file`: PDF, PNG, or JPEG, at most **10 MiB per file**
   - `print_request_id`: optional existing draft request id; when omitted, the caller's existing draft is reused or created
   - `paper_size_id`: optional; defaults to the first active paper size
   - `color_mode`: `BLACK_AND_WHITE` or `COLOR` (default `COLOR`)
@@ -142,8 +154,12 @@ Cart endpoints (owner-authenticated with a registered bearer token):
   `Print_Requests.total_cost_centavos`. A failed upload does not create a draft.
   Cart responses include `total_file_size_bytes`, computed from the sizes of
   active file records; it is not separately stored on `Print_Requests`.
-  The combined active-file size is limited to 25 MiB. An upload that would exceed
-  the limit is rejected with `413`; the user must delete a file before adding another.
+  Each file is limited to **10 MiB** and the combined active-file size of a cart
+  is limited to **25 MiB** (for example, five 5 MiB files are allowed). A single
+  upload over 10 MiB, or an upload that would push the cart over 25 MiB, is
+  rejected with `413`; for the cart limit the user must delete a file before
+  adding another. The HTTP body limit allows multipart overhead above one 10 MiB
+  file while still bounding request bodies.
 - `PATCH /print-requests/update_print_request_file/{print_request_id}/{file_id}` — update `copies`, `color_mode`, or
   `paper_size_id` as JSON and reprice from the stored upload
 - `DELETE /print-requests/delete_print_request_file/{print_request_id}/{file_id}` — soft-delete the record, remove the
@@ -156,27 +172,38 @@ Cart endpoints (owner-authenticated with a registered bearer token):
   Expiry is checked server-side against the stored `qr_expires_at`.
 - `POST /printers/claim_print_request` — printer-authenticated claim. Send
   JSON `{"qr_token": "...", "device_token": "..."}`. On success,
-  it atomically changes the request to `PRINTING`, marks the QR claimed/used, deducts
-  the request total, records a `PRINT_PAYMENT` wallet transaction, and returns an
-  `application/zip` archive. The ZIP has a `manifest.json` with printer/request IDs,
-  paper and file settings, and total size, plus the original files under `files/`.
+  it atomically changes the request to `PRINTING`, creates a `Print_Jobs` row, marks
+  the QR claimed/used, deducts the request total, records a `PRINT_PAYMENT` wallet
+  transaction, and returns an `application/zip` archive. The ZIP is used instead of
+  multipart because it carries an arbitrary file count, settings, and metadata in
+  one response with a simple stdlib parser on the kiosk. It has a `manifest.json`
+  with printer/request IDs, paper and file settings, total size, and per-file
+  `sha256` checksums, plus the original files under `files/`.
   Invalid printer tokens return `401`; invalid QR tokens `404`; already-claimed or
   changed requests `409`; expired QR tokens `410`; insufficient credits `402`.
   File bytes are read from private storage; server storage paths are not exposed.
   The database claim/debit commits before the ZIP response is sent, so an interrupted
-  download can leave a charged request in `PRINTING`; printer failure/refund recovery
-  is still deferred.
+  download can leave a charged request in `PRINTING`; the kiosk can report the job
+  outcome with `report_print_result`, but automatic refunds are still deferred.
+- `POST /printers/report_print_result` — printer-authenticated result report. Send
+  JSON with `device_token`, `print_request_id`, `status` (`COMPLETED` or `FAILED`),
+  and optional `cups_job_id`/`message`. Only the printer that claimed the request
+  may report it. `COMPLETED` marks the request `COMPLETED`; `FAILED` marks it
+  `CANCELLED` and the print job `FAILED`. Repeating the same result is idempotent;
+  a conflicting terminal result returns `409`. No automatic credit refund is issued
+  on failure yet.
 - `GET /print-requests/wait_for_claim/{print_request_id}` — long-poll until the request
   is claimed, expires, changes status, or `timeout_seconds` (0–60, default 25) elapses.
   Returns `status`, `claimed`, `expired`, `timed_out`, and claim/printer metadata.
   Polling interval is 0.25s (`LONG_POLL_POLL_INTERVAL_SECONDS`). Waiting on a `DRAFT`
   returns `409`.
 
-Only `DRAFT` requests can be modified. Missing/unsupported/corrupt files return `400`,
-insufficient credits for QR generation returns `402`, identically duplicated content
-already in the draft returns `409`, oversized-page PDFs return `413`,
-invalid pricing/paper settings or an empty draft returns `422`, and requests outside
-the user's ownership return `404`.
+Only `DRAFT` requests can be modified (uploads may also reopen an unclaimed `READY`
+request). Missing/unsupported/corrupt files return `400`, insufficient credits for
+QR generation returns `402`, identically duplicated content already in the draft
+returns `409`, oversized files, cart totals over 25 MiB, or oversized-page PDFs
+return `413`, invalid pricing/paper settings or an empty draft returns `422`, and
+requests outside the user's ownership return `404`.
 
 ## Manual QR testing without a frontend
 
@@ -186,8 +213,9 @@ With `APP_ENV=development`, open Swagger at `http://localhost:8080/docs`:
    authorize using the returned `access_token`.
 2. Ensure the test user has enough credits with
    `POST /dev/adjust_user_credits/{user_id}`.
-3. Create a test printer with `POST /dev/create_printer`; save the returned
-   `device_token` because it is shown only once. If it is lost, call
+3. Create a test printer with `POST /dev/create_printer`, or read an existing one
+   with `GET /dev/list_printers` / `GET /dev/get_printer/{printer_id}` to copy its
+   `device_token`. If the token is compromised or missing on an older row, call
    `POST /dev/rotate_printer_device_token/{printer_id}` to invalidate it and get a
    replacement.
 4. Upload a file with `POST /print-requests/upload_file` and note the request `id`.
@@ -198,9 +226,12 @@ With `APP_ENV=development`, open Swagger at `http://localhost:8080/docs`:
    then claim from the kiosk using `POST /printers/claim_print_request` with JSON
    `{"qr_token": "<scanned token>", "device_token": "<saved printer token>"}`.
    The response is a ZIP;
-   inspect `manifest.json` and the included print files. The long-poll reports the
-   request as claimed. If the QR expires unused, it returns `expired: true` with
-   `status: DRAFT` and clears the QR so it can be regenerated.
+   inspect `manifest.json` and the included print files (each entry includes a
+   `sha256` checksum). The long-poll reports the request as claimed. If the QR
+   expires unused, it returns `expired: true` with `status: DRAFT` and clears the
+   QR so it can be regenerated. After printing, call
+   `POST /printers/report_print_result` with the same `device_token` and
+   `print_request_id` to move the request to `COMPLETED` or `CANCELLED`.
 
 Example long-poll from a terminal:
 

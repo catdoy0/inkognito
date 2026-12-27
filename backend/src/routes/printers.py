@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 from datetime import UTC, datetime
@@ -17,7 +18,11 @@ from src.models.print_requests import Print_Requests
 from src.models.printers import Printers
 from src.modules import storage
 from src.modules.qr import is_qr_expired
-from src.schemas.printers import PrintRequestClaimRequest
+from src.schemas.printers import (
+    PrintRequestClaimRequest,
+    PrintResultRequest,
+    PrintResultResponse,
+)
 from src.sql import printers as printer_sql
 
 logger = logging.getLogger(__name__)
@@ -102,6 +107,7 @@ def _build_print_archive(
                         "original_filename": safe_filename,
                         "mime_type": file_record.mime_type,
                         "file_size_bytes": len(file_bytes),
+                        "sha256": hashlib.sha256(file_bytes).hexdigest(),
                         "copies": file_record.copies,
                         "page_count": file_record.page_count,
                         "paper_size": {
@@ -224,4 +230,41 @@ def claim_print_request(
             "X-Print-Request-ID": str(print_request.id),
             "X-Printer-ID": str(printer.id),
         },
+    )
+
+
+@router.post("/report_print_result", response_model=PrintResultResponse)
+def report_print_result(
+    data: PrintResultRequest,
+    session: Session = Depends(get_session),  # noqa: B008
+) -> PrintResultResponse:
+    """Record whether a claimed print request completed or failed on the kiosk."""
+    printer = _get_authenticated_printer(session, data.device_token)
+    try:
+        print_request, job = printer_sql.record_print_result(
+            session,
+            printer_id=printer.id or 0,
+            print_request_id=data.print_request_id,
+            status=data.status,
+            cups_job_id=data.cups_job_id,
+            message=data.message,
+        )
+    except printer_sql.PrintRequestNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Claimed print request not found for this printer",
+        ) from exc
+    except printer_sql.PrintRequestStateError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+    return PrintResultResponse(
+        print_request_id=print_request.id or data.print_request_id,
+        printer_id=printer.id or 0,
+        print_request_status=print_request.status,
+        job_status=job.status,
+        cups_job_id=job.cups_job_id,
+        message=job.message,
     )

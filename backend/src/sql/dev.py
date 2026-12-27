@@ -39,6 +39,7 @@ def create_printer(data: PrinterCreateRequest) -> tuple[Printers, str]:
             cups_printer_name=data.cups_printer_name.strip(),
             manufacturer=data.manufacturer,
             model=data.model,
+            device_token=device_token,
             device_token_hash=hash_device_token(device_token),
         )
         session.add(printer)
@@ -101,6 +102,7 @@ def rotate_printer_device_token(printer_id: int) -> tuple[Printers, str] | None:
             return None
 
         device_token = generate_device_token()
+        printer.device_token = device_token
         printer.device_token_hash = hash_device_token(device_token)
         printer.updated_at = datetime.now(timezone.utc)
         session.add(printer)

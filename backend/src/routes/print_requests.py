@@ -18,7 +18,7 @@ from fastapi import (
 )
 from sqlmodel import Session, select
 
-from src.config import MAX_PRINT_REQUEST_SIZE_BYTES
+from src.config import MAX_FILE_SIZE_BYTES, MAX_PRINT_REQUEST_SIZE_BYTES
 from src.database import get_session
 from src.models.enums import ColorMode, FileStatus, PrintRequestStatus
 from src.models.file_records import File_Records
@@ -334,6 +334,17 @@ def _has_duplicate_file_in_request(
     return False
 
 
+def _ensure_file_size_within_limit(
+    incoming_size_bytes: int,
+) -> None:
+    if incoming_size_bytes > MAX_FILE_SIZE_BYTES:
+        limit_mib = MAX_FILE_SIZE_BYTES / (1024 * 1024)
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"File size limit is {limit_mib:g} MiB.",
+        )
+
+
 def _ensure_request_size_within_limit(
     session: Session,
     print_request: Print_Requests,
@@ -531,6 +542,8 @@ def upload_file(
                 )
 
     data = file.file.read()
+    _ensure_file_size_within_limit(len(data))
+    _ensure_request_size_within_limit(session, print_request, len(data))
     if _has_duplicate_file_in_request(session, print_request, data):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -544,7 +557,6 @@ def upload_file(
         copies,
         paper_size_id,
     )
-    _ensure_request_size_within_limit(session, print_request, len(data))
     return _persist_upload(
         session,
         print_request,

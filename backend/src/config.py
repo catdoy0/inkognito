@@ -73,7 +73,10 @@ IS_DEVELOPMENT = APP_ENV == "development"
 
 PRICING_DPI = int(os.getenv("PRICING_DPI", "67"))
 PRICING_MAX_PAGES = int(os.getenv("PRICING_MAX_PAGES", "20"))
+MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024
 MAX_PRINT_REQUEST_SIZE_BYTES = 25 * 1024 * 1024
+# Leave headroom for multipart boundaries and form fields around one file.
+MAX_REQUEST_BODY_SIZE_BYTES = MAX_FILE_SIZE_BYTES + 2 * 1024 * 1024
 
 _BACKEND_DIR = Path(__file__).resolve().parents[1]
 _storage_dir_env = os.getenv("FILE_STORAGE_DIR", "uploads").strip() or "uploads"

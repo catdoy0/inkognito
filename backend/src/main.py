@@ -5,7 +5,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 from starlette.responses import JSONResponse
 
-from src.config import APP_ENV, CORS_ORIGINS, IS_DEVELOPMENT, validate_config
+from src.config import (
+    APP_ENV,
+    CORS_ORIGINS,
+    IS_DEVELOPMENT,
+    MAX_REQUEST_BODY_SIZE_BYTES,
+    validate_config,
+)
 from src.database import assert_database_ready, ensure_default_super_admin
 from src.routes.auth import router as auth_router
 from src.routes.dev import router as dev_router
@@ -53,7 +59,7 @@ app.add_middleware(
 
 app.add_middleware(
     RequestBodyLimitMiddleware,
-    max_body_size=10 * 1024 * 1024 # 10mb
+    max_body_size=MAX_REQUEST_BODY_SIZE_BYTES,
 )
 
 app.include_router(auth_router, prefix="/auth")

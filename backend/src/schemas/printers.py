@@ -1,13 +1,31 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from src.models.enums import PrinterStatus
+from src.models.enums import PrinterStatus, PrintJobStatus, PrintRequestStatus
 
 
 class PrintRequestClaimRequest(BaseModel):
     qr_token: str = Field(min_length=20, max_length=512)
     device_token: str = Field(min_length=20, max_length=512)
+
+
+class PrintResultRequest(BaseModel):
+    device_token: str = Field(min_length=20, max_length=512)
+    print_request_id: int = Field(gt=0)
+    status: Literal["COMPLETED", "FAILED"]
+    cups_job_id: str | None = Field(default=None, max_length=100)
+    message: str | None = Field(default=None, max_length=2000)
+
+
+class PrintResultResponse(BaseModel):
+    print_request_id: int
+    printer_id: int
+    print_request_status: PrintRequestStatus
+    job_status: PrintJobStatus
+    cups_job_id: str | None
+    message: str | None
 
 
 class PrinterCreateRequest(BaseModel):
@@ -47,7 +65,7 @@ class PrinterRead(BaseModel):
     model_config = {"from_attributes": True}
 
     id: int
-    device_token_hash: str
+    device_token: str | None
     name: str
     cups_printer_name: str
     manufacturer: str | None
@@ -65,7 +83,10 @@ class PrinterProvisionResponse(BaseModel):
     name: str
     cups_printer_name: str
     device_token: str
-    message: str = "Save this token now; it is only returned once."
+    message: str = (
+        "Save this token for the kiosk; it can also be read from the "
+        "development printer endpoints."
+    )
 
 
 class PrinterTokenRotateResponse(BaseModel):

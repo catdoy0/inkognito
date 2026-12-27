@@ -59,7 +59,7 @@ def _ensure_development_mode() -> None:
     status_code=status.HTTP_201_CREATED,
 )
 def create_printer(data: PrinterCreateRequest) -> PrinterProvisionResponse:
-    """Development-only provisioning; the raw device token is returned once."""
+    """Development-only provisioning; returns the raw device token."""
     _ensure_development_mode()
     printer, device_token = dev_sql.create_printer(data)
     return PrinterProvisionResponse(

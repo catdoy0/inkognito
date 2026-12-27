@@ -78,7 +78,7 @@ def test_dev_password_route_sets_password_for_oauth_user(monkeypatch):
     assert hidden.status_code == 404
 
 
-def test_dev_create_printer_returns_raw_token_once_and_stores_hash(monkeypatch):
+def test_dev_printer_routes_read_and_rotate_device_token(monkeypatch):
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -106,18 +106,20 @@ def test_dev_create_printer_returns_raw_token_once_and_stores_hash(monkeypatch):
     with Session(engine) as session:
         printer = session.get(Printers, body["printer_id"])
         assert printer is not None
+        assert printer.device_token == body["device_token"]
         assert printer.device_token_hash == hash_device_token(body["device_token"])
         assert printer.device_token_hash != body["device_token"]
 
     listed = client.get("/dev/list_printers")
     assert listed.status_code == 200
     assert len(listed.json()) == 1
+    assert listed.json()[0]["device_token"] == body["device_token"]
     assert "device_token_hash" not in listed.json()[0]
 
     read = client.get(f"/dev/get_printer/{body['printer_id']}")
     assert read.status_code == 200
     assert read.json()["name"] == "Test Kiosk"
-    assert "device_token" not in read.json()
+    assert read.json()["device_token"] == body["device_token"]
     assert "device_token_hash" not in read.json()
 
     updated = client.patch(
@@ -127,6 +129,7 @@ def test_dev_create_printer_returns_raw_token_once_and_stores_hash(monkeypatch):
     assert updated.status_code == 200
     assert updated.json()["name"] == "Updated Kiosk"
     assert updated.json()["model"] == "Model X"
+    assert updated.json()["device_token"] == body["device_token"]
 
     rotated = client.post(
         f"/dev/rotate_printer_device_token/{body['printer_id']}"
@@ -137,7 +140,13 @@ def test_dev_create_printer_returns_raw_token_once_and_stores_hash(monkeypatch):
     with Session(engine) as session:
         printer = session.get(Printers, body["printer_id"])
         assert printer is not None
+        assert printer.device_token == rotated_token
         assert printer.device_token_hash == hash_device_token(rotated_token)
+        assert printer.device_token_hash != hash_device_token(body["device_token"])
+    reread = client.get(f"/dev/get_printer/{body['printer_id']}")
+    assert reread.status_code == 200
+    assert reread.json()["device_token"] == rotated_token
+    assert "device_token_hash" not in reread.json()
 
     deleted = client.delete(f"/dev/delete_printer/{body['printer_id']}")
     assert deleted.status_code == 200
