@@ -10,7 +10,6 @@ class Printers(SQLModel, table=True):
 
     name: str = Field(max_length=100)
 
-    device_token: str | None = Field(default=None, max_length=255)
     device_token_hash: str = Field(max_length=255, unique=True)
     cups_printer_name: str = Field(max_length=127)
 

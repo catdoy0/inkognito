@@ -65,7 +65,6 @@ class PrinterRead(BaseModel):
     model_config = {"from_attributes": True}
 
     id: int
-    device_token: str | None
     name: str
     cups_printer_name: str
     manufacturer: str | None
@@ -83,10 +82,7 @@ class PrinterProvisionResponse(BaseModel):
     name: str
     cups_printer_name: str
     device_token: str
-    message: str = (
-        "Save this token for the kiosk; it can also be read from the "
-        "development printer endpoints."
-    )
+    message: str = "Save this token for the kiosk; it will not be shown again."
 
 
 class PrinterTokenRotateResponse(BaseModel):

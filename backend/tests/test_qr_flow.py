@@ -225,7 +225,7 @@ def test_generate_qr_requires_draft_files_credits_and_owner(qr_env):
     assert body["total_cost_centavos"] == 1500
 
     first_token = body["qr_token"]
-    assert len(first_token) == 43
+    assert len(first_token) == 22
     first_created_at = datetime.fromisoformat(body["qr_created_at"])
     first_expires_at = datetime.fromisoformat(body["qr_expires_at"])
     assert first_expires_at - first_created_at == timedelta(

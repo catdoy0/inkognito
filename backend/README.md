@@ -57,14 +57,9 @@ only in development:
 - `GET /dev/list_paper_sizes`, `POST /dev/create_paper_size`, `PATCH /dev/update_paper_size/{paper_size_id}`
 - `GET /dev/list_print_prices`, `POST /dev/create_print_price`, `PATCH /dev/update_print_price/{price_id}`, `DELETE /dev/delete_print_price/{price_id}`
 - `GET /dev/list_users`
-- `GET /dev/list_printers`, `GET /dev/get_printer/{printer_id}` — read printer
-  metadata including the raw `device_token` so a kiosk can be provisioned again;
-  the token hash is never exposed
-- `POST /dev/create_printer` — create a printer and return its raw `device_token`
+- `GET /dev/list_printers`, `GET /dev/get_printer/{printer_id}` — read printer metadata; the token hash is never exposed
+- `POST /dev/create_printer` — create a printer and return its raw `device_token` once
 - `PATCH /dev/update_printer/{printer_id}` — update printer metadata or activation
-- `POST /dev/rotate_printer_device_token/{printer_id}` — invalidate the old token
-  and return a new raw one; use this if a token is compromised or if an older
-  printer row has no stored raw token yet
 - `DELETE /dev/delete_printer/{printer_id}` — deactivate the printer instead of
   physically deleting its row, preserving print-request references
 - `POST /dev/change_user_password/{user_id}` — set a password for a user, including Google OAuth accounts created without one
@@ -72,12 +67,8 @@ only in development:
 - `POST /dev/seed_defaults` — idempotently adds default paper sizes and print price bands when those tables are empty/missing
 - `POST /dev/preview_pricing` — multipart pricing preview (also limited to 10 MiB per file)
 
-Development printer rows keep the raw `device_token` alongside its SHA-256 hash
-so the token can be read again from the `/dev` routes. Claim authentication still
-looks up printers by hash and never returns the raw token from non-dev endpoints.
-Rotate a printer's token if it may have been exposed. If upgrading an existing
-database, run `alembic upgrade head` to add the `printers.device_token` column;
-existing printers return `device_token: null` until rotated.
+Printer device tokens are stored only as SHA-256 hashes. Save the token returned
+when creating a printer; it cannot be read back later.
 
 Print price bands are stored per `color_mode` and coverage range (`min_coverage`
 inclusive, `max_coverage` exclusive; `max_coverage=null` is open-ended). Overlapping
@@ -217,11 +208,9 @@ With `APP_ENV=development`, open Swagger at `http://localhost:8080/docs`:
    authorize using the returned `access_token`.
 2. Ensure the test user has enough credits with
    `POST /dev/adjust_user_credits/{user_id}`.
-3. Create a test printer with `POST /dev/create_printer`, or read an existing one
-   with `GET /dev/list_printers` / `GET /dev/get_printer/{printer_id}` to copy its
-   `device_token`. If the token is compromised or missing on an older row, call
-   `POST /dev/rotate_printer_device_token/{printer_id}` to invalidate it and get a
-   replacement.
+3. Create a test printer with `POST /dev/create_printer` and save the returned
+   `device_token`; it is only returned once and stored as a hash. If you lose it,
+   create a new printer.
 4. Upload a file with `POST /print-requests/upload_file` and note the request `id`.
 5. Call `POST /print-requests/generate_qr/{print_request_id}` and copy `qr_token`.
 6. Encode that exact token string as a QR code on your phone (do not wrap it in JSON)

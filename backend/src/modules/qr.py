@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 def generate_qr_token() -> str:
     """Return a high-entropy opaque token to encode in the QR code."""
-    return secrets.token_urlsafe(32)
+    return secrets.token_urlsafe(16)
 
 
 def hash_qr_token(token: str) -> str:
