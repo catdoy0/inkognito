@@ -19,6 +19,7 @@ added to `src/handlers.py`.
 | `src/runtime.py` | The runtime: `Kiosk`, `State`, `Capability`, `Event`, decorators, state transitions |
 | `src/config.py` | Environment configuration loaded from `.env` |
 | `src/api/` | Backend HTTP client for printer status, claim, and result reporting |
+| `src/camera/` | OpenCV camera wrapper and pyzbar QR decoding |
 | `src/app.py` | Creates the single shared `app = Kiosk(...)` instance |
 | `src/handlers.py` | **Add features here** using `@app` decorators |
 | `src/main.py` | Entrypoint: starts the event loop and handles Ctrl+C / `SIGTERM` |
@@ -62,11 +63,41 @@ Available methods:
 Failed requests raise `APIError` with `.status_code` (or `None` for network
 errors) and `.detail`.
 
+## Camera adapter
+
+`src/camera/` wraps `cv2.VideoCapture` and `pyzbar`. Its methods are blocking, so
+call them from handlers with `await asyncio.to_thread(...)`.
+
+- `camera.check()` opens the camera, reads one frame, and releases it. It is
+  skipped when `SKIP_CAMERA=true` and raises `CameraError` on failure.
+- `camera.open()` opens the configured device and applies `CAMERA_WIDTH` and
+  `CAMERA_HEIGHT`.
+- `camera.read_frame()` returns one BGR frame.
+- `camera.read_qr()` captures a frame, converts it to grayscale, and returns the
+  first UTF-8 QR payload or `None`.
+- `camera.close()` releases the device.
+
+### Manual scan test
+
+Point a QR code at the camera and run:
+
+```sh
+cd embedded
+uv run python manual_scan_test.py
+```
+
+The script prints each newly detected QR payload every `SCAN_INTERVAL_SECONDS`.
+With `VERIFY_SCANNED_QR = True` (the default at the top of the script), it also
+calls the backend claim endpoint and prints whether the QR was verified, along
+with the request/printer IDs and ZIP size. Set `VERIFY_SCANNED_QR = False` to
+scan only. Note that verification consumes the QR code and debits credits.
+
 ## Quick start
 
 ```sh
 cd embedded
-uv run python -m src.main     # starts in IDLE, enters TESTING, runs until Ctrl+C / SIGTERM
+uv run python -m src.main          # starts in IDLE, enters TESTING, runs until Ctrl+C / SIGTERM
+uv run python manual_scan_test.py  # manual camera/QR scan test
 uv run pytest tests/test_runtime.py
 ```
 

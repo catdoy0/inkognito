@@ -11,7 +11,7 @@ DEVICE_TOKEN = os.getenv("DEVICE_TOKEN") or os.getenv("DEVICE_TOKEN_HASH")
 CAMERA_DEVICE_URI = os.getenv("CAMERA_DEVICE_URI", "/dev/video0")
 CAMERA_WIDTH = int(os.getenv("CAMERA_WIDTH", "640"))
 CAMERA_HEIGHT = int(os.getenv("CAMERA_HEIGHT", "480"))
-SCAN_INTERVAL_SECONDS = float(os.getenv("SCAN_INTERVAL_SECONDS", "1.0"))
+SCAN_INTERVAL_SECONDS = float(os.getenv("SCAN_INTERVAL_SECONDS", "0.0667"))
 
 SKIP_PRINTER = os.getenv("SKIP_PRINTER", "false").lower() in ("true", "1", "yes")
 SKIP_CAMERA = os.getenv("SKIP_CAMERA", "false").lower() in ("true", "1", "yes")
