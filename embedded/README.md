@@ -15,18 +15,18 @@ explicitly with `app.include(...)`, similar to FastAPI routers.
 
 ## Files
 
-| File | Purpose |
-|---|---|
-| `src/runtime.py` | The runtime: `Kiosk`, `State`, `Capability`, `Event`, decorators, state transitions |
-| `src/config.py` | Environment configuration loaded from `.env` |
-| `src/api/` | Backend HTTP client for printer status, claim, and result reporting |
-| `src/camera/` | OpenCV camera wrapper and pyzbar QR decoding |
-| `src/features/` | Feature modules exposing `register(app)` handlers |
-| `src/app.py` | Creates the single shared `app = Kiosk(...)` instance |
-| `src/handlers.py` | Explicitly includes features with `app.include(...)` |
-| `src/main.py` | Entrypoint: starts the event loop and handles Ctrl+C / `SIGTERM` |
-| `src/printer/` | CUPS printer wrapper and ZIP archive extraction/options |
-| `printer_docs/` | Printer-specific CUPS option mapping and observed device notes |
+| File              | Purpose                                                                             |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| `src/runtime.py`  | The runtime: `Kiosk`, `State`, `Capability`, `Event`, decorators, state transitions |
+| `src/config.py`   | Environment configuration loaded from `.env`                                        |
+| `src/api/`        | Backend HTTP client for printer status, claim, and result reporting                 |
+| `src/camera/`     | OpenCV camera wrapper and pyzbar QR decoding                                        |
+| `src/features/`   | Feature modules exposing `register(app)` handlers                                   |
+| `src/app.py`      | Creates the single shared `app = Kiosk(...)` instance                               |
+| `src/handlers.py` | Explicitly includes features with `app.include(...)`                                |
+| `src/main.py`     | Entrypoint: starts the event loop and handles Ctrl+C / `SIGTERM`                    |
+| `src/printer/`    | CUPS printer wrapper and ZIP archive extraction/options                             |
+| `printer_docs/`   | Printer-specific CUPS option mapping and observed device notes                      |
 
 The app starts in `State.IDLE`. The startup hook in
 `src/features/testing.py` transitions it to `State.TESTING` and runs the
