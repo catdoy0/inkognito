@@ -20,3 +20,9 @@ Example:
 
 from .app import app
 from .runtime import Capability, Event, State
+
+
+@app.on_startup
+async def start_testing() -> None:
+    """Move from the initial IDLE state into the startup test state."""
+    await app.transition(State.TESTING)

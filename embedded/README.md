@@ -17,19 +17,37 @@ added to `src/handlers.py`.
 | File | Purpose |
 |---|---|
 | `src/runtime.py` | The runtime: `Kiosk`, `State`, `Capability`, `Event`, decorators, state transitions |
+| `src/config.py` | Environment configuration loaded from `.env` |
 | `src/app.py` | Creates the single shared `app = Kiosk(...)` instance |
 | `src/handlers.py` | **Add features here** using `@app` decorators |
 | `src/main.py` | Entrypoint: starts the event loop and handles Ctrl+C / `SIGTERM` |
 | `src/printer/` | CUPS printer wrapper (separate hardware adapter) |
 
-Current default state is `State.IDLE` in `src/app.py`. No features are
-registered yet; `src/handlers.py` contains commented examples.
+The app starts in `State.IDLE`. A startup hook in `src/handlers.py`
+transitions it to `State.TESTING` when the runtime starts. No other features
+are registered yet; `src/handlers.py` contains commented examples.
+
+## Configuration
+
+Copy `.env.example` to `.env` and set the values for the kiosk:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PRINTER_DEVICE_URI` | none | CUPS device URI used to find the printer queue |
+| `BACKEND_URL` | `http://localhost:8080` | Backend server base URL |
+| `DEVICE_TOKEN` | none | Raw printer device token (falls back to `DEVICE_TOKEN_HASH`) |
+| `CAMERA_DEVICE_URI` | `/dev/video0` | Camera device path |
+| `CAMERA_WIDTH` | `640` | Camera capture width |
+| `CAMERA_HEIGHT` | `480` | Camera capture height |
+| `SCAN_INTERVAL_SECONDS` | `1.0` | Seconds between QR scan attempts |
+| `SKIP_PRINTER` | `false` | Skip the startup printer check |
+| `SKIP_CAMERA` | `false` | Skip the startup camera check |
 
 ## Quick start
 
 ```sh
 cd embedded
-uv run python -m src.main     # starts in IDLE and runs until Ctrl+C / SIGTERM
+uv run python -m src.main     # starts in IDLE, enters TESTING, runs until Ctrl+C / SIGTERM
 uv run pytest tests/test_runtime.py
 ```
 
@@ -47,7 +65,7 @@ Make sure the kiosk user is in the `video` group to access `/dev/video*`.
 
 ## Core concepts
 
-- **State** — what the kiosk is currently doing: `IDLE`, `SCANNING`,
+- **State** — what the kiosk is currently doing: `TESTING`, `IDLE`, `SCANNING`,
   `VERIFYING`, `PRINTING`, `ERROR`.
 - **Capability** — an action allowed only in certain states (for example,
   `CAMERA` and `QR_SCAN` are only allowed in `SCANNING`; `PRINT` only in
@@ -261,6 +279,7 @@ Capabilities restrict what each state is allowed to do:
 
 | State | Allowed capabilities |
 |---|---|
+| `TESTING` | none |
 | `IDLE` | none |
 | `SCANNING` | `CAMERA`, `QR_SCAN` |
 | `VERIFYING` | `VERIFY` |

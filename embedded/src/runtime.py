@@ -30,6 +30,7 @@ Handler = Callable[..., Any]
 
 
 class State(str, Enum):
+    TESTING = "testing"
     IDLE = "idle"
     SCANNING = "scanning"
     VERIFYING = "verifying"
@@ -47,6 +48,7 @@ class Capability(str, Enum):
 # Only these capabilities are allowed in each state. Anything else is rejected
 # by require() and filtered out when events are dispatched.
 STATE_CAPABILITIES: dict[State, frozenset[Capability]] = {
+    State.TESTING: frozenset(),
     State.IDLE: frozenset(),
     State.SCANNING: frozenset({Capability.CAMERA, Capability.QR_SCAN}),
     State.VERIFYING: frozenset({Capability.VERIFY}),
