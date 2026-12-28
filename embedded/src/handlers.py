@@ -1,3 +1,7 @@
-"""Import kiosk feature modules to register their handlers."""
+"""Register kiosk feature modules on the shared app."""
 
-from .features import testing  # noqa: F401 - registers handlers on the app
+from .app import app
+from .features import scanning, testing
+
+app.include(testing.register)
+app.include(scanning.register)

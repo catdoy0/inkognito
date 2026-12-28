@@ -10,8 +10,8 @@ async def on_qr(event: Event) -> None:
 ```
 
 `src/runtime.py` provides the runtime. Feature modules live under
-`src/features/` and are imported by `src/handlers.py` so their decorators
-register on the shared app.
+`src/features/` and expose `register(app)`; `src/handlers.py` includes them
+explicitly with `app.include(...)`, similar to FastAPI routers.
 
 ## Files
 
@@ -21,9 +21,9 @@ register on the shared app.
 | `src/config.py` | Environment configuration loaded from `.env` |
 | `src/api/` | Backend HTTP client for printer status, claim, and result reporting |
 | `src/camera/` | OpenCV camera wrapper and pyzbar QR decoding |
-| `src/features/` | Feature handlers registered on the shared app |
+| `src/features/` | Feature modules exposing `register(app)` handlers |
 | `src/app.py` | Creates the single shared `app = Kiosk(...)` instance |
-| `src/handlers.py` | Imports feature modules to register their handlers |
+| `src/handlers.py` | Explicitly includes features with `app.include(...)` |
 | `src/main.py` | Entrypoint: starts the event loop and handles Ctrl+C / `SIGTERM` |
 | `src/printer/` | CUPS printer wrapper (separate hardware adapter) |
 
@@ -61,6 +61,21 @@ failed checks and retries after `TEST_RETRY_SECONDS` while staying in
 `State.TESTING`. On graceful shutdown it calls `POST /printers/status` with
 `OFFLINE` on a best-effort basis (5-second timeout) if the printer was marked
 `ONLINE`.
+
+## Scanning flow
+
+Entering `State.SCANNING` opens the camera. A periodic task runs every
+`SCAN_INTERVAL_SECONDS` and only scans while the state is `SCANNING` and the
+camera has finished opening:
+
+1. Captures one low-resolution frame and decodes QR codes with pyzbar.
+2. When a QR payload is found, emits `qr.detected`.
+3. The handler transitions to `State.VERIFYING` and emits
+   `verify.requested` with the scanned token.
+4. Leaving `State.SCANNING` releases the camera.
+
+`SKIP_CAMERA=true` only skips the startup check; scanning still requires a
+camera. Camera open or read failures transition to `State.ERROR`.
 
 ## Backend API client
 
@@ -161,14 +176,31 @@ Make sure the kiosk user is in the `video` group to access `/dev/video*`.
 
 ## Adding handlers with decorators
 
-Feature handlers live in modules under `src/features/` and are imported in
-`src/handlers.py`. From a feature module, import what you need from `..app` and
-`..runtime`:
+Feature handlers live in modules under `src/features/`. Each module exposes a
+`register(app)` function containing its decorators, and `src/handlers.py`
+includes it explicitly:
 
 ```python
-from ..app import app
-from ..runtime import Capability, Event, State
+# src/features/example.py
+from ..runtime import Kiosk
+
+def register(app: Kiosk) -> None:
+    @app.on("qr.detected")
+    async def on_qr(event) -> None:
+        ...
 ```
+
+```python
+# src/handlers.py
+from .app import app
+from .features import example
+
+app.include(example.register)
+```
+
+From a feature module, import what you need from `..runtime` (for example
+`Capability`, `Event`, `Kiosk`, `State`). The decorators below go inside
+`register(app)`.
 
 ### `@app.on(event, state=None, capability=None)`
 
@@ -433,6 +465,6 @@ When `await app.run()` starts:
 8. `on_shutdown` hooks run.
 
 `main.py` imports `src/handlers.py` before calling `app.run()`, which is what
-registers all decorators. Keep feature handlers in modules under
-`src/features/` and import each module in `src/handlers.py` (or make sure any
-additional module is imported before `app.run()`).
+includes all features with `app.include(...)`. Keep feature modules under
+`src/features/` and add their `register` functions in `src/handlers.py` (or
+make sure any additional module is imported before `app.run()`).

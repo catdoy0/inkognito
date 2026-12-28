@@ -107,8 +107,12 @@ class Kiosk:
         self._running = False
 
     # ------------------------------------------------------------------
-    # Decorators
+    # Feature registration and decorators
     # ------------------------------------------------------------------
+    def include(self, register: Callable[[Kiosk], None]) -> None:
+        """Register a feature on this app, like including a router."""
+        register(self)
+
     def on(
         self,
         event: str,
