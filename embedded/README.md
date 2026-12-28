@@ -46,6 +46,7 @@ Copy `.env.example` to `.env` and set the values for the kiosk:
 | `CAMERA_HEIGHT` | `480` | Camera capture height |
 | `SCAN_INTERVAL_SECONDS` | `1.0` | Seconds between QR scan attempts |
 | `TEST_RETRY_SECONDS` | `5.0` | Seconds before retrying failed startup checks |
+| `PRINT_JOB_TIMEOUT_SECONDS` | `300.0` | Maximum wait for one CUPS print job before canceling and failing it |
 | `SKIP_PRINTER` | `false` | Skip the startup printer check |
 | `SKIP_CAMERA` | `false` | Skip the startup camera check |
 
@@ -102,18 +103,29 @@ ZIP in memory:
    `manifest.json`, archive paths, and per-file SHA-256 checksums.
 2. Prints each manifest file sequentially with `await printer.print_document(...)`
    using the manifest `copies` value, waiting for each CUPS job to complete.
+   Each job times out after `PRINT_JOB_TIMEOUT_SECONDS`; persistent CUPS/IPP
+   printer error reasons (e.g. `other-error`, `*-error`) or `job-stopped`, and a
+   `COMPLETED` job reporting zero sheets or `job-completed-with-errors`, are
+   treated as failures. Printer error reasons are confirmed for 2 seconds before
+   canceling so transient/stale state does not abort a healthy job. On error or
+   timeout the stuck CUPS job is canceled and the error message includes the
+   available CUPS reasons/message.
 3. Maps manifest settings to the Canon E3470 CUPS options stored in
-   `printer_docs/e3470/options.json`: custom `PageSize` from paper width/height,
-   `fit-to-page=true`, `ColorModel` (`RGB` or `Gray`), and `cupsPrintQuality`.
-   Paper size is not preflighted against the physically loaded paper; width and
-   height plus fit-to-page are passed through to let CUPS/printer handle it.
+   `printer_docs/e3470/options.json`: always `fit-to-page=true`, plus
+   `ColorModel` (`RGB` or `Gray`) and `cupsPrintQuality`. The manifest's
+   requested paper size/dimensions are ignored and no `PageSize` option is sent,
+   so printing uses the printer queue's loaded/default paper (currently A4).
 4. Reports `COMPLETED` if every file printed, otherwise `FAILED` with the
    collected CUPS job IDs and error message.
 5. Deletes the temporary extracted files in all cases, even if printing or
    reporting fails.
+6. After reporting the result:
+   - If every file printed and the backend accepted the `COMPLETED` report,
+     transitions back to `State.SCANNING`, reopening the camera for the next QR.
+   - If printing failed, or the successful result could not be reported,
+     transitions to `State.ERROR`, which requires manual intervention/restart.
 
-Printing never returns to `SCANNING`; the kiosk remains in `State.PRINTING`
-after the result is reported until post-print/terminal behavior is added.
+Printing still never returns to a previous state on failure.
 
 ## Backend API client
 
@@ -157,9 +169,12 @@ calling `check()` do not touch CUPS when `SKIP_PRINTER=true`.
   `SKIP_PRINTER=true`.
 - `await printer.print_document(path, copies=1, options=None)` sends one file to
   CUPS with the `copies` option, waits for the job to reach `COMPLETED`, and
-  raises `PrinterError` if the job is aborted, canceled, or stopped. Failure
-  messages include CUPS `job-state-reasons` / `job-state-message` when
-  available. Await each call before starting the next file.
+  raises `PrinterError` if the job is aborted, canceled, stopped, reports
+  persistent fatal CUPS/IPP printer reasons, completes with zero sheets, or
+  exceeds `PRINT_JOB_TIMEOUT_SECONDS`. Failure messages include CUPS
+  `job-state-reasons`, `job-printer-state-reasons`, and
+  `job-printer-state-message` when available. Stuck jobs are canceled on error
+  or timeout. Await each call before starting the next file.
 - `await printer.print_test_page()` sends a CUPS test page and waits for
   completion with the same failure handling.
 
@@ -428,10 +443,10 @@ async def print_job(event: Event) -> None:
     try:
         await printer.print_document(event.payload)
     except Exception as exc:
-        # Report FAILED; do not return to a previous state once printing starts.
+        # Report FAILED and transition to ERROR for manual intervention.
         logger.error("Print failed: %s", exc)
         return
-    # Report COMPLETED; terminal/post-print behavior is handled separately.
+    # Report COMPLETED, then transition back to SCANNING if reporting succeeded.
 ```
 
 Because `transition()` awaits the exit/enter hooks, keep hooks fast (start/stop

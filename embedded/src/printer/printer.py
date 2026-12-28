@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from pathlib import Path
 from typing import Any
 
@@ -10,9 +11,47 @@ from .printjob import JobState, PrintJob
 
 logger = logging.getLogger(__name__)
 
+_FATAL_PRINTER_REASONS = frozenset({"other-error", "paused", "shutdown", "stopped"})
+_FATAL_JOB_STATE_REASONS = frozenset({"job-stopped"})
+_ERROR_CONFIRM_SECONDS = 2.0
+
 
 class PrinterError(RuntimeError):
     """CUPS connection, lookup, or print job error."""
+
+
+def _reason_list(value: Any) -> list[str]:
+    if not value:
+        return []
+    if isinstance(value, str):
+        return [value]
+    try:
+        return [str(item) for item in value if item]
+    except TypeError:
+        return [str(value)]
+
+
+def _fatal_printer_reasons(value: Any) -> list[str]:
+    return [
+        reason
+        for reason in _reason_list(value)
+        if reason.lower() in _FATAL_PRINTER_REASONS
+        or reason.lower().endswith("-error")
+    ]
+
+
+def _has_job_stopped(value: Any) -> bool:
+    return any(
+        reason.lower() in _FATAL_JOB_STATE_REASONS
+        for reason in _reason_list(value)
+    )
+
+
+def _completed_with_errors(value: Any) -> bool:
+    return any(
+        reason.lower() == "job-completed-with-errors"
+        for reason in _reason_list(value)
+    )
 
 
 class Printer:
@@ -115,36 +154,171 @@ class Printer:
         )
         return PrintJob(self, job_id)
 
-    async def _wait_for_job_completion(self, job: PrintJob) -> bool:
-        job_state = await asyncio.to_thread(job.get_job_state)
+    async def _cancel_job(self, job: PrintJob) -> None:
+        try:
+            await asyncio.to_thread(job.conn.cancelJob, job.job_id)
+        except Exception as exc:
+            logger.warning("Could not cancel CUPS job %s: %s", job.job_id, exc)
+        else:
+            logger.info("Canceled CUPS job %s", job.job_id)
 
-        while job_state not in (
-            JobState.COMPLETED,
-            JobState.ABORTED,
-            JobState.CANCELED,
-            JobState.PROCESSING_STOPPED,
-        ):
-            await asyncio.sleep(1)
-            job_state = await asyncio.to_thread(job.get_job_state)
-            logger.debug("Job %s state: %s", job.job_id, job_state)
-
-        if job_state == JobState.COMPLETED:
-            logger.info("Job %s completed successfully.", job.job_id)
-            return True
-
-        logger.error("Job %s failed. State: %s", job.job_id, job_state)
-        return False
-
-    async def _job_failure_message(self, job: PrintJob, label: str) -> str:
-        state = await asyncio.to_thread(job.get_job_state)
-        reasons = await asyncio.to_thread(job.get_job_state_reasons)
-        message = await asyncio.to_thread(job.get_job_state_message)
-        parts = [f"{label} {job.job_id} failed (state: {state})"]
-        if reasons:
-            parts.append(f"reasons: {reasons}")
+    @staticmethod
+    def _job_details(
+        job: PrintJob,
+        *,
+        state: JobState | None,
+        label: str = "Print job",
+        reasons: Any = None,
+        printer_reasons: Any = None,
+        message: str | None = None,
+        sheets: int | None = None,
+        headline: str | None = None,
+    ) -> str:
+        parts = [
+            headline or f"{label} {job.job_id} failed (state: {state})"
+        ]
+        reason_text = ", ".join(_reason_list(reasons))
+        if reason_text:
+            parts.append(f"reasons: {reason_text}")
+        printer_reason_text = ", ".join(_reason_list(printer_reasons))
+        if printer_reason_text:
+            parts.append(f"printer reasons: {printer_reason_text}")
         if message:
             parts.append(f"message: {message}")
+        if sheets is not None:
+            parts.append(f"sheets completed: {sheets}")
         return "; ".join(parts)
+
+    async def _wait_for_job_completion(
+        self,
+        job: PrintJob,
+        *,
+        label: str = "Print job",
+    ) -> None:
+        started = time.monotonic()
+        timeout = max(0.0, config.PRINT_JOB_TIMEOUT_SECONDS)
+        poll_interval = 1.0
+        fatal_since: float | None = None
+
+        while True:
+            state = await asyncio.to_thread(job.get_job_state)
+            reasons = await asyncio.to_thread(job.get_job_state_reasons)
+            printer_reasons = await asyncio.to_thread(
+                job.get_job_printer_state_reasons
+            )
+            message = await asyncio.to_thread(
+                job.get_job_printer_state_message
+            )
+            if not message:
+                message = await asyncio.to_thread(job.get_job_state_message)
+            sheets = await asyncio.to_thread(lambda: job.sheets_completed)
+
+            if state == JobState.COMPLETED:
+                if sheets == 0 or _completed_with_errors(reasons):
+                    logger.error(
+                        "%s %s completed but reported an error",
+                        label,
+                        job.job_id,
+                    )
+                    raise PrinterError(
+                        self._job_details(
+                            job,
+                            state=state,
+                            label=label,
+                            reasons=reasons,
+                            printer_reasons=printer_reasons,
+                            message=message,
+                            sheets=sheets,
+                        )
+                    )
+                logger.info("Job %s completed successfully.", job.job_id)
+                return
+
+            if state in (
+                JobState.ABORTED,
+                JobState.CANCELED,
+                JobState.PROCESSING_STOPPED,
+            ):
+                logger.error("%s %s failed. State: %s", label, job.job_id, state)
+                raise PrinterError(
+                    self._job_details(
+                        job,
+                        state=state,
+                        label=label,
+                        reasons=reasons,
+                        printer_reasons=printer_reasons,
+                        message=message,
+                        sheets=sheets,
+                    )
+                )
+
+            fatal_reasons = _fatal_printer_reasons(printer_reasons)
+            if fatal_reasons or _has_job_stopped(reasons):
+                now = time.monotonic()
+                fatal_text = ", ".join(fatal_reasons) or ", ".join(
+                    _reason_list(reasons)
+                )
+                if fatal_since is None:
+                    fatal_since = now
+                    logger.warning(
+                        "%s %s reports printer error (%s); confirming for %.1fs",
+                        label,
+                        job.job_id,
+                        fatal_text,
+                        _ERROR_CONFIRM_SECONDS,
+                    )
+                if now - fatal_since >= _ERROR_CONFIRM_SECONDS:
+                    logger.error(
+                        "%s %s stopped with printer error: %s",
+                        label,
+                        job.job_id,
+                        fatal_text,
+                    )
+                    await self._cancel_job(job)
+                    raise PrinterError(
+                        self._job_details(
+                            job,
+                            state=state,
+                            label=label,
+                            reasons=reasons,
+                            printer_reasons=printer_reasons,
+                            message=message,
+                            sheets=sheets,
+                        )
+                    )
+            else:
+                fatal_since = None
+
+            elapsed = time.monotonic() - started
+            if elapsed >= timeout:
+                logger.error(
+                    "%s %s timed out after %.1fs", label, job.job_id, elapsed
+                )
+                await self._cancel_job(job)
+                raise PrinterError(
+                    self._job_details(
+                        job,
+                        state=state,
+                        label=label,
+                        reasons=reasons,
+                        printer_reasons=printer_reasons,
+                        message=message,
+                        sheets=sheets,
+                        headline=(
+                            f"{label} {job.job_id} timed out after "
+                            f"{timeout:g}s (state: {state})"
+                        ),
+                    )
+                )
+
+            logger.debug(
+                "Job %s state: %s (sheets=%s, printer reasons=%s)",
+                job.job_id,
+                state,
+                sheets,
+                printer_reasons,
+            )
+            await asyncio.sleep(min(poll_interval, timeout - elapsed))
 
     async def print_document(
         self,
@@ -159,16 +333,10 @@ class Printer:
             copies=copies,
             options=options,
         )
-        if not await self._wait_for_job_completion(job):
-            raise PrinterError(
-                await self._job_failure_message(job, "Print job")
-            )
+        await self._wait_for_job_completion(job)
         return job
 
     async def print_test_page(self) -> PrintJob:
         job = await asyncio.to_thread(self.start_print_test_page)
-        if not await self._wait_for_job_completion(job):
-            raise PrinterError(
-                await self._job_failure_message(job, "Print test job")
-            )
+        await self._wait_for_job_completion(job, label="Print test job")
         return job

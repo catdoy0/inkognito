@@ -59,6 +59,12 @@ class PrintJob:
     def get_job_state_message(self) -> str | None:
         return self._get_attribute("job-state-message")
 
+    def get_job_printer_state_reasons(self) -> Any:
+        return self._get_attribute("job-printer-state-reasons")
+
+    def get_job_printer_state_message(self) -> str | None:
+        return self._get_attribute("job-printer-state-message")
+
     @property
     def number_of_pages(self) -> int | None:
         return self._get_attribute("number-of-pages")

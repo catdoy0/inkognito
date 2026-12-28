@@ -45,10 +45,9 @@ def register(app: Kiosk) -> None:
             for item in archive.files:
                 options = build_print_options(item)
                 logger.info(
-                    "Printing %s (%s copies, paper=%s, color=%s, options=%s)",
+                    "Printing %s (%s copies, color=%s, options=%s)",
                     item.archive_path,
                     item.copies,
-                    item.paper_size_name or "queue default",
                     item.color_mode or "queue default",
                     options,
                 )
@@ -83,14 +82,29 @@ def register(app: Kiosk) -> None:
                     claim.print_request_id,
                 )
 
-        await _report_result(claim, job_ids, failure)
+        reported = await _report_result(claim, job_ids, failure)
+        if failure:
+            logger.error(
+                "Print request %s failed; manual intervention required",
+                claim.print_request_id,
+            )
+            await app.transition(State.ERROR)
+        elif reported:
+            await app.transition(State.SCANNING)
+        else:
+            logger.error(
+                "Print request %s printed, but its result was not reported; "
+                "manual intervention required",
+                claim.print_request_id,
+            )
+            await app.transition(State.ERROR)
 
 
 async def _report_result(
     claim: ClaimedPrintRequest,
     job_ids: list[str],
     failure: str | None,
-) -> None:
+) -> bool:
     status: Literal["COMPLETED", "FAILED"] = "FAILED" if failure else "COMPLETED"
     cups_job_id = ",".join(job_ids) or None
     if cups_job_id is not None:
@@ -111,7 +125,7 @@ async def _report_result(
             claim.print_request_id,
             exc.detail,
         )
-        return
+        return False
 
     logger.info(
         "Reported print request %s as %s (server request=%s, job=%s)",
@@ -120,3 +134,4 @@ async def _report_result(
         result.print_request_status,
         result.job_status,
     )
+    return True

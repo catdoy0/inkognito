@@ -6,7 +6,6 @@ import logging
 import shutil
 import tempfile
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path, PurePosixPath
@@ -35,9 +34,6 @@ class PrintArchiveFile:
     original_filename: str
     copies: int
     color_mode: str
-    paper_size_name: str
-    paper_width_in: str
-    paper_height_in: str
 
 
 @dataclass(frozen=True)
@@ -165,8 +161,6 @@ def extract_print_archive(zip_bytes: bytes) -> PrintArchive:
                     raise ArchiveError(f"Checksum mismatch for {member_posix}")
 
                 copies = _parse_copies(raw_file.get("copies", 1), member_posix)
-                paper_raw = raw_file.get("paper_size")
-                paper = paper_raw if isinstance(paper_raw, dict) else {}
                 original_name = raw_file.get("original_filename")
                 if not isinstance(original_name, str) or not original_name.strip():
                     original_name = member_path.name
@@ -187,9 +181,6 @@ def extract_print_archive(zip_bytes: bytes) -> PrintArchive:
                         original_filename=original_name,
                         copies=copies,
                         color_mode=str(raw_file.get("color_mode") or "").upper(),
-                        paper_size_name=str(paper.get("name") or ""),
-                        paper_width_in=str(paper.get("width_in") or ""),
-                        paper_height_in=str(paper.get("height_in") or ""),
                     )
                 )
     except ArchiveError:
@@ -205,49 +196,18 @@ def extract_print_archive(zip_bytes: bytes) -> PrintArchive:
     return PrintArchive(temp_dir=temp_dir, files=tuple(files))
 
 
-def _custom_page_size(width_in: str, height_in: str) -> str | None:
-    try:
-        width = Decimal(width_in.strip())
-        height = Decimal(height_in.strip())
-    except (AttributeError, InvalidOperation):
-        return None
-    if width <= 0 or height <= 0:
-        return None
-
-    options = _printer_options()
-    template = str(
-        options.get("custom_page_size_template", "Custom.{width}x{height}in")
-    )
-    try:
-        return template.format(
-            width=format(width.normalize(), "f"),
-            height=format(height.normalize(), "f"),
-        )
-    except (KeyError, ValueError) as exc:
-        raise ArchiveError(f"Invalid custom page size template: {exc}") from exc
-
-
 def build_print_options(file: PrintArchiveFile) -> dict[str, str]:
-    """Map manifest file settings to the configured Canon CUPS options."""
+    """Map manifest file settings to the configured Canon CUPS options.
+
+    Manifest paper dimensions are intentionally ignored so the printer always
+    uses its currently loaded/default paper with fit-to-page.
+    """
     options = _printer_options()
     cups_options: dict[str, str] = {}
 
     fit_to_page = options.get("fit_to_page", "true")
     if fit_to_page:
         cups_options["fit-to-page"] = str(fit_to_page)
-
-    page_size = _custom_page_size(file.paper_width_in, file.paper_height_in)
-    if page_size is None:
-        logger.warning(
-            "Paper size width/height is missing or invalid for %s "
-            "(width=%r, height=%r); using queue default with fit-to-page",
-            file.archive_path,
-            file.paper_width_in,
-            file.paper_height_in,
-        )
-    else:
-        paper_option = str(options.get("paper_size_option", "PageSize"))
-        cups_options[paper_option] = page_size
 
     color_values = options.get("color_values")
     color_value = (
