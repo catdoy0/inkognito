@@ -25,7 +25,8 @@ explicitly with `app.include(...)`, similar to FastAPI routers.
 | `src/app.py` | Creates the single shared `app = Kiosk(...)` instance |
 | `src/handlers.py` | Explicitly includes features with `app.include(...)` |
 | `src/main.py` | Entrypoint: starts the event loop and handles Ctrl+C / `SIGTERM` |
-| `src/printer/` | CUPS printer wrapper (separate hardware adapter) |
+| `src/printer/` | CUPS printer wrapper and ZIP archive extraction/options |
+| `printer_docs/` | Printer-specific CUPS option mapping and observed device notes |
 
 The app starts in `State.IDLE`. The startup hook in
 `src/features/testing.py` transitions it to `State.TESTING` and runs the
@@ -92,6 +93,28 @@ On `verify.requested` while in `State.VERIFYING`, the kiosk calls
 Verification claims the request on the backend, so it consumes the QR code and
 debits credits even if printing later fails.
 
+## Printing flow
+
+On `print.requested` while in `State.PRINTING`, the kiosk handles the claimed
+ZIP in memory:
+
+1. Extracts the archive into a fresh temporary directory after validating
+   `manifest.json`, archive paths, and per-file SHA-256 checksums.
+2. Prints each manifest file sequentially with `await printer.print_document(...)`
+   using the manifest `copies` value, waiting for each CUPS job to complete.
+3. Maps manifest settings to the Canon E3470 CUPS options stored in
+   `printer_docs/e3470/options.json`: custom `PageSize` from paper width/height,
+   `fit-to-page=true`, `ColorModel` (`RGB` or `Gray`), and `cupsPrintQuality`.
+   Paper size is not preflighted against the physically loaded paper; width and
+   height plus fit-to-page are passed through to let CUPS/printer handle it.
+4. Reports `COMPLETED` if every file printed, otherwise `FAILED` with the
+   collected CUPS job IDs and error message.
+5. Deletes the temporary extracted files in all cases, even if printing or
+   reporting fails.
+
+Printing never returns to `SCANNING`; the kiosk remains in `State.PRINTING`
+after the result is reported until post-print/terminal behavior is added.
+
 ## Backend API client
 
 All backend HTTP calls live in `src/api/client.py` and use the raw
@@ -134,13 +157,15 @@ calling `check()` do not touch CUPS when `SKIP_PRINTER=true`.
   `SKIP_PRINTER=true`.
 - `await printer.print_document(path, copies=1, options=None)` sends one file to
   CUPS with the `copies` option, waits for the job to reach `COMPLETED`, and
-  raises `PrinterError` if the job is aborted, canceled, or stopped. Await each
-  call before starting the next file.
+  raises `PrinterError` if the job is aborted, canceled, or stopped. Failure
+  messages include CUPS `job-state-reasons` / `job-state-message` when
+  available. Await each call before starting the next file.
 - `await printer.print_test_page()` sends a CUPS test page and waits for
   completion with the same failure handling.
 
 Use the actual Canon Pixma E3470 queue URI for `PRINTER_DEVICE_URI` (check with
-`lpstat -v`). Color and paper CUPS options are not mapped yet.
+`lpstat -v`). Printer-specific CUPS option mappings and observed device notes
+live in `printer_docs/e3470/`.
 
 ### Manual scan test
 
@@ -167,6 +192,13 @@ uv run pytest tests/test_runtime.py
 ```
 
 The runtime tests use only the standard library + `pytest`.
+
+The real printer test is skipped by default. Run it explicitly to send a single
+CUPS test page to the configured printer:
+
+```sh
+RUN_PRINTER_TESTS=1 uv run pytest tests/test_printer.py
+```
 
 ## Orange Pi (Armbian) setup
 
@@ -346,10 +378,9 @@ Typical places that call `transition()`:
 
 1. **Event handlers** — e.g. after a QR is detected, transition
    `SCANNING -> VERIFYING`.
-2. **Tasks** — e.g. after printing succeeds, transition
-   `PRINTING -> SCANNING`.
+2. **Tasks** — e.g. retry failed startup checks while staying in `TESTING`.
 3. **Normal code in a handler** — after verification succeeds/fails,
-   transition to `PRINTING` or `ERROR`.
+   transition to `PRINTING` or back to `SCANNING`.
 
 State hooks (`on_enter` / `on_exit`) must **not** call `transition()`; emit an
 event instead (see above).
@@ -397,9 +428,10 @@ async def print_job(event: Event) -> None:
     try:
         await printer.print_document(event.payload)
     except Exception as exc:
-        await app.emit("print.failed", str(exc))
+        # Report FAILED; do not return to a previous state once printing starts.
+        logger.error("Print failed: %s", exc)
         return
-    await app.transition(State.SCANNING)
+    # Report COMPLETED; terminal/post-print behavior is handled separately.
 ```
 
 Because `transition()` awaits the exit/enter hooks, keep hooks fast (start/stop

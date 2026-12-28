@@ -1,0 +1,12 @@
+{
+  "paper_size_option": "PageSize",
+  "custom_page_size_template": "Custom.{width}x{height}in",
+  "fit_to_page": "true",
+  "color_option": "ColorModel",
+  "color_values": {
+    "COLOR": "RGB",
+    "BLACK_AND_WHITE": "Gray"
+  },
+  "quality_option": "cupsPrintQuality",
+  "quality_value": "Normal"
+}

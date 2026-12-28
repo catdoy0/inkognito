@@ -135,6 +135,17 @@ class Printer:
         logger.error("Job %s failed. State: %s", job.job_id, job_state)
         return False
 
+    async def _job_failure_message(self, job: PrintJob, label: str) -> str:
+        state = await asyncio.to_thread(job.get_job_state)
+        reasons = await asyncio.to_thread(job.get_job_state_reasons)
+        message = await asyncio.to_thread(job.get_job_state_message)
+        parts = [f"{label} {job.job_id} failed (state: {state})"]
+        if reasons:
+            parts.append(f"reasons: {reasons}")
+        if message:
+            parts.append(f"message: {message}")
+        return "; ".join(parts)
+
     async def print_document(
         self,
         file_path: str | Path,
@@ -149,17 +160,15 @@ class Printer:
             options=options,
         )
         if not await self._wait_for_job_completion(job):
-            state = await asyncio.to_thread(job.get_job_state)
             raise PrinterError(
-                f"Print job {job.job_id} failed (state: {state})"
+                await self._job_failure_message(job, "Print job")
             )
         return job
 
     async def print_test_page(self) -> PrintJob:
         job = await asyncio.to_thread(self.start_print_test_page)
         if not await self._wait_for_job_completion(job):
-            state = await asyncio.to_thread(job.get_job_state)
             raise PrinterError(
-                f"Print test job {job.job_id} failed (state: {state})"
+                await self._job_failure_message(job, "Print test job")
             )
         return job

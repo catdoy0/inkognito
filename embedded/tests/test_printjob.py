@@ -5,8 +5,7 @@ from src.printer import JobState, Printer, PrintJob
 logging.basicConfig(level=logging.INFO)
 
 def test_printjob_attributes():
-    device_uri = "dnssd://Canon%20E3400%20series._ipp._tcp.local/?uuid=00000000-0000-1000-8000-0018b8627ea4"
-    printer = Printer(device_uri)
+    printer = Printer()
 
     # Assuming a job ID for testing purposes. Replace with a valid job ID.
     job_id = 73
