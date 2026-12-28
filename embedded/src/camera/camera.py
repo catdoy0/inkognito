@@ -4,7 +4,7 @@ import logging
 from typing import Any
 
 import cv2
-from pyzbar.pyzbar import decode
+from pyzbar.pyzbar import ZBarSymbol, decode
 
 from .. import config
 
@@ -99,7 +99,7 @@ class Camera:
     def decode_qr(frame: Any) -> str | None:
         try:
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            results = decode(gray)
+            results = decode(gray, symbols=[ZBarSymbol.QRCODE])
         except Exception as exc:
             raise CameraError(f"QR decode failed: {exc}") from exc
         if not results:
