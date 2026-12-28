@@ -9,8 +9,9 @@ async def on_qr(event: Event) -> None:
     await app.transition(State.VERIFYING)
 ```
 
-`src/runtime.py` provides the runtime. Normal features should only need to be
-added to `src/handlers.py`.
+`src/runtime.py` provides the runtime. Feature modules live under
+`src/features/` and are imported by `src/handlers.py` so their decorators
+register on the shared app.
 
 ## Files
 
@@ -20,14 +21,15 @@ added to `src/handlers.py`.
 | `src/config.py` | Environment configuration loaded from `.env` |
 | `src/api/` | Backend HTTP client for printer status, claim, and result reporting |
 | `src/camera/` | OpenCV camera wrapper and pyzbar QR decoding |
+| `src/features/` | Feature handlers registered on the shared app |
 | `src/app.py` | Creates the single shared `app = Kiosk(...)` instance |
-| `src/handlers.py` | **Add features here** using `@app` decorators |
+| `src/handlers.py` | Imports feature modules to register their handlers |
 | `src/main.py` | Entrypoint: starts the event loop and handles Ctrl+C / `SIGTERM` |
 | `src/printer/` | CUPS printer wrapper (separate hardware adapter) |
 
-The app starts in `State.IDLE`. A startup hook in `src/handlers.py`
-transitions it to `State.TESTING` when the runtime starts. No other features
-are registered yet; `src/handlers.py` contains commented examples.
+The app starts in `State.IDLE`. The startup hook in
+`src/features/testing.py` transitions it to `State.TESTING` and runs the
+startup checks before moving to `State.SCANNING`.
 
 ## Configuration
 
@@ -42,8 +44,23 @@ Copy `.env.example` to `.env` and set the values for the kiosk:
 | `CAMERA_WIDTH` | `640` | Camera capture width |
 | `CAMERA_HEIGHT` | `480` | Camera capture height |
 | `SCAN_INTERVAL_SECONDS` | `1.0` | Seconds between QR scan attempts |
+| `TEST_RETRY_SECONDS` | `5.0` | Seconds before retrying failed startup checks |
 | `SKIP_PRINTER` | `false` | Skip the startup printer check |
 | `SKIP_CAMERA` | `false` | Skip the startup camera check |
+
+## Startup test flow
+
+On startup the kiosk enters `State.TESTING` and emits `testing.check`:
+
+1. Runs `Camera.check()` unless `SKIP_CAMERA=true`.
+2. Runs `Printer.check()` unless `SKIP_PRINTER=true`.
+3. Calls `POST /printers/status` with `ONLINE` using `DEVICE_TOKEN`.
+
+If all checks pass it transitions to `State.SCANNING`. Otherwise it logs the
+failed checks and retries after `TEST_RETRY_SECONDS` while staying in
+`State.TESTING`. On graceful shutdown it calls `POST /printers/status` with
+`OFFLINE` on a best-effort basis (5-second timeout) if the printer was marked
+`ONLINE`.
 
 ## Backend API client
 
@@ -144,12 +161,13 @@ Make sure the kiosk user is in the `video` group to access `/dev/video*`.
 
 ## Adding handlers with decorators
 
-Everything below goes in `src/handlers.py`. Import what you need from
-`.app` and `.runtime`:
+Feature handlers live in modules under `src/features/` and are imported in
+`src/handlers.py`. From a feature module, import what you need from `..app` and
+`..runtime`:
 
 ```python
-from .app import app
-from .runtime import Capability, Event, State
+from ..app import app
+from ..runtime import Capability, Event, State
 ```
 
 ### `@app.on(event, state=None, capability=None)`
@@ -415,5 +433,6 @@ When `await app.run()` starts:
 8. `on_shutdown` hooks run.
 
 `main.py` imports `src/handlers.py` before calling `app.run()`, which is what
-registers all decorators. Keep feature handlers in `src/handlers.py` (or make
-sure any additional module is imported before `app.run()`).
+registers all decorators. Keep feature handlers in modules under
+`src/features/` and import each module in `src/handlers.py` (or make sure any
+additional module is imported before `app.run()`).
