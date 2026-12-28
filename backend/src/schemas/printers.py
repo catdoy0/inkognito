@@ -11,6 +11,11 @@ class PrintRequestClaimRequest(BaseModel):
     device_token: str = Field(min_length=20, max_length=512)
 
 
+class PrinterStatusUpdateRequest(BaseModel):
+    device_token: str = Field(min_length=20, max_length=512)
+    status: Literal["ONLINE", "OFFLINE"]
+
+
 class PrintResultRequest(BaseModel):
     device_token: str = Field(min_length=20, max_length=512)
     print_request_id: int = Field(gt=0)

@@ -11,7 +11,7 @@ from sqlmodel import Session
 
 from src.config import MAX_PRINT_REQUEST_SIZE_BYTES
 from src.database import get_session
-from src.models.enums import PrintRequestStatus
+from src.models.enums import PrinterStatus, PrintRequestStatus
 from src.models.file_records import File_Records
 from src.models.paper_sizes import Paper_Sizes
 from src.models.print_requests import Print_Requests
@@ -19,6 +19,7 @@ from src.models.printers import Printers
 from src.modules import storage
 from src.modules.qr import is_qr_expired
 from src.schemas.printers import (
+    PrinterStatusUpdateRequest,
     PrintRequestClaimRequest,
     PrintResultRequest,
     PrintResultResponse,
@@ -44,6 +45,20 @@ def _get_authenticated_printer(
             detail="Invalid printer device token",
         )
     return printer
+
+
+@router.post("/status")
+def set_printer_status(
+    data: PrinterStatusUpdateRequest,
+    session: Session = Depends(get_session),  # noqa: B008
+) -> dict[str, int | str]:
+    printer = _get_authenticated_printer(session, data.device_token)
+    printer.status = PrinterStatus(data.status)
+    printer.last_status_at = datetime.now(UTC)
+    printer.updated_at = datetime.now(UTC)
+    session.add(printer)
+    session.commit()
+    return {"printer_id": printer.id or 0, "status": printer.status.value}
 
 
 def _build_print_archive(
