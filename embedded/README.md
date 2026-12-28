@@ -77,6 +77,21 @@ camera has finished opening:
 `SKIP_CAMERA=true` only skips the startup check; scanning still requires a
 camera. Camera open or read failures transition to `State.ERROR`.
 
+## Verification flow
+
+On `verify.requested` while in `State.VERIFYING`, the kiosk calls
+`api.claim_print_request(token)`:
+
+1. On `200 application/zip`, it logs the request/printer IDs and ZIP size,
+   transitions to `State.PRINTING`, and emits `print.requested` with the
+   `ClaimedPrintRequest` (ZIP bytes and IDs) for the printing feature.
+2. On any backend error or non-200 response, it logs the HTTP status and detail
+   and transitions back to `State.SCANNING`, reopening the camera for another
+   scan.
+
+Verification claims the request on the backend, so it consumes the QR code and
+debits credits even if printing later fails.
+
 ## Backend API client
 
 All backend HTTP calls live in `src/api/client.py` and use the raw
