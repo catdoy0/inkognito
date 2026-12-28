@@ -77,6 +77,24 @@ call them from handlers with `await asyncio.to_thread(...)`.
   first UTF-8 QR payload or `None`.
 - `camera.close()` releases the device.
 
+## Printer adapter
+
+`src/printer/` wraps CUPS and imports it lazily, so creating the printer and
+calling `check()` do not touch CUPS when `SKIP_PRINTER=true`.
+
+- `printer.check()` finds the CUPS queue matching `PRINTER_DEVICE_URI` and raises
+  `PrinterError` if CUPS or the queue is unavailable. It is skipped when
+  `SKIP_PRINTER=true`.
+- `await printer.print_document(path, copies=1, options=None)` sends one file to
+  CUPS with the `copies` option, waits for the job to reach `COMPLETED`, and
+  raises `PrinterError` if the job is aborted, canceled, or stopped. Await each
+  call before starting the next file.
+- `await printer.print_test_page()` sends a CUPS test page and waits for
+  completion with the same failure handling.
+
+Use the actual Canon Pixma E3470 queue URI for `PRINTER_DEVICE_URI` (check with
+`lpstat -v`). Color and paper CUPS options are not mapped yet.
+
 ### Manual scan test
 
 Point a QR code at the camera and run:
