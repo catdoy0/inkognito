@@ -18,6 +18,7 @@ added to `src/handlers.py`.
 |---|---|
 | `src/runtime.py` | The runtime: `Kiosk`, `State`, `Capability`, `Event`, decorators, state transitions |
 | `src/config.py` | Environment configuration loaded from `.env` |
+| `src/api/` | Backend HTTP client for printer status, claim, and result reporting |
 | `src/app.py` | Creates the single shared `app = Kiosk(...)` instance |
 | `src/handlers.py` | **Add features here** using `@app` decorators |
 | `src/main.py` | Entrypoint: starts the event loop and handles Ctrl+C / `SIGTERM` |
@@ -42,6 +43,24 @@ Copy `.env.example` to `.env` and set the values for the kiosk:
 | `SCAN_INTERVAL_SECONDS` | `1.0` | Seconds between QR scan attempts |
 | `SKIP_PRINTER` | `false` | Skip the startup printer check |
 | `SKIP_CAMERA` | `false` | Skip the startup camera check |
+
+## Backend API client
+
+All backend HTTP calls live in `src/api/client.py` and use the raw
+`DEVICE_TOKEN` from configuration. Import the shared client with:
+
+```python
+from .api import api
+```
+
+Available methods:
+- `await api.set_printer_status("ONLINE" | "OFFLINE")`
+- `await api.claim_print_request(qr_token)` — returns the ZIP bytes plus
+  `print_request_id` and `printer_id`
+- `await api.report_print_result(print_request_id, "COMPLETED" | "FAILED", cups_job_id=..., message=...)`
+
+Failed requests raise `APIError` with `.status_code` (or `None` for network
+errors) and `.detail`.
 
 ## Quick start
 
