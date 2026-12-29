@@ -1,4 +1,5 @@
 import os
+from decimal import Decimal
 from enum import Enum
 from pathlib import Path
 
@@ -73,7 +74,23 @@ IS_DEVELOPMENT = APP_ENV == "development"
 
 PRICING_DPI = int(os.getenv("PRICING_DPI", "67"))
 PRICING_MAX_PAGES = int(os.getenv("PRICING_MAX_PAGES", "20"))
+
+# (min_coverage, max_coverage, B&W price per page, color price per page)
+DEFAULT_PRICE_BANDS = (
+    (Decimal(0), Decimal(2), 300, 500),
+    (Decimal(3), Decimal(5), 400, 700),
+    (Decimal(5), Decimal(10), 500, 1000),
+    (Decimal(10), Decimal(25), 800, 1500),
+    (Decimal(25), Decimal(50), 1200, 2000),
+    (Decimal(50), Decimal(75), 1600, 2500),
+    (Decimal(75), None, 2000, 3000),
+)
+MAX_IMAGE_PIXELS = 50_000_000
+
+MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024
 MAX_PRINT_REQUEST_SIZE_BYTES = 25 * 1024 * 1024
+# Leave headroom for multipart boundaries and form fields around one file.
+MAX_REQUEST_BODY_SIZE_BYTES = MAX_FILE_SIZE_BYTES + 2 * 1024 * 1024
 
 _BACKEND_DIR = Path(__file__).resolve().parents[1]
 _storage_dir_env = os.getenv("FILE_STORAGE_DIR", "uploads").strip() or "uploads"

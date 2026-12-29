@@ -8,6 +8,7 @@ from src.models.printers import Printers
 from src.models.users import Users
 from src.modules.auth.passwords import verify_password
 from src.modules.printer_auth import hash_device_token
+from src.config import MAX_FILE_SIZE_BYTES
 from src.routes import dev as dev_routes
 from src.routes.dev import router as dev_router
 from src.sql import dev as dev_sql
@@ -78,7 +79,7 @@ def test_dev_password_route_sets_password_for_oauth_user(monkeypatch):
     assert hidden.status_code == 404
 
 
-def test_dev_create_printer_returns_raw_token_once_and_stores_hash(monkeypatch):
+def test_dev_printer_routes_return_token_once_and_store_hash(monkeypatch):
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -106,12 +107,15 @@ def test_dev_create_printer_returns_raw_token_once_and_stores_hash(monkeypatch):
     with Session(engine) as session:
         printer = session.get(Printers, body["printer_id"])
         assert printer is not None
+        assert not hasattr(printer, "device_token")
         assert printer.device_token_hash == hash_device_token(body["device_token"])
         assert printer.device_token_hash != body["device_token"]
 
     listed = client.get("/dev/list_printers")
     assert listed.status_code == 200
     assert len(listed.json()) == 1
+    assert listed.json()[0]["name"] == "Test Kiosk"
+    assert "device_token" not in listed.json()[0]
     assert "device_token_hash" not in listed.json()[0]
 
     read = client.get(f"/dev/get_printer/{body['printer_id']}")
@@ -127,17 +131,22 @@ def test_dev_create_printer_returns_raw_token_once_and_stores_hash(monkeypatch):
     assert updated.status_code == 200
     assert updated.json()["name"] == "Updated Kiosk"
     assert updated.json()["model"] == "Model X"
+    assert "device_token" not in updated.json()
 
     rotated = client.post(
         f"/dev/rotate_printer_device_token/{body['printer_id']}"
     )
     assert rotated.status_code == 200
-    rotated_token = rotated.json()["device_token"]
+    rotated_body = rotated.json()
+    rotated_token = rotated_body["device_token"]
+    assert rotated_body["printer_id"] == body["printer_id"]
     assert rotated_token != body["device_token"]
     with Session(engine) as session:
         printer = session.get(Printers, body["printer_id"])
         assert printer is not None
+        assert not hasattr(printer, "device_token")
         assert printer.device_token_hash == hash_device_token(rotated_token)
+        assert printer.device_token_hash != hash_device_token(body["device_token"])
 
     deleted = client.delete(f"/dev/delete_printer/{body['printer_id']}")
     assert deleted.status_code == 200
@@ -159,3 +168,24 @@ def test_dev_create_printer_returns_raw_token_once_and_stores_hash(monkeypatch):
     assert hidden.status_code == 404
     hidden_read = client.get(f"/dev/get_printer/{body['printer_id']}")
     assert hidden_read.status_code == 404
+
+
+def test_dev_preview_pricing_enforces_file_size_limit(monkeypatch):
+    monkeypatch.setattr(dev_routes, "IS_DEVELOPMENT", True)
+    app = FastAPI()
+    app.include_router(dev_router, prefix="/dev")
+    client = TestClient(app)
+
+    response = client.post(
+        "/dev/preview_pricing",
+        files={
+            "file": (
+                "too-large.png",
+                b"x" * (MAX_FILE_SIZE_BYTES + 1),
+                "image/png",
+            )
+        },
+    )
+
+    assert response.status_code == 413
+    assert response.json()["detail"] == "File size limit is 10 MiB."

@@ -5,7 +5,7 @@ from io import BytesIO
 import pymupdf
 from PIL import Image, ImageOps, ImageStat, UnidentifiedImageError
 
-from src.config import PRICING_DPI, PRICING_MAX_PAGES
+from src.config import MAX_IMAGE_PIXELS, PRICING_DPI, PRICING_MAX_PAGES
 from src.models.enums import ColorMode
 
 from .errors import (
@@ -105,10 +105,16 @@ def _analyze_image_bytes(data: bytes, color_mode: ColorMode) -> list[PageAnalysi
                 raise UnsupportedFileError(
                     "Only PDF, PNG, and JPEG files are supported"
                 )
+            if image.width * image.height > MAX_IMAGE_PIXELS:
+                raise InvalidFileError(
+                    f"Image exceeds the {MAX_IMAGE_PIXELS} pixel limit"
+                )
             image.load()
             analysis = calculate_image_stats(image, color_mode)
     except UnsupportedFileError:
         raise
+    except Image.DecompressionBombError as exc:
+        raise InvalidFileError("Image dimensions are too large") from exc
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise InvalidFileError("Could not read image file") from exc
 

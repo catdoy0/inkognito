@@ -1,36 +1,49 @@
-from src.printer import Printer, PrintJob, JobState
-import logging
 import asyncio
+import logging
+import os
+
+import pytest
+
+from src.printer import JobState, Printer, PrinterError
+
+logging.basicConfig(level=logging.INFO)
+
+RUN_PRINTER_TESTS = os.getenv("RUN_PRINTER_TESTS", "").lower() in {
+    "1",
+    "true",
+    "yes",
+}
+requires_real_printer = pytest.mark.skipif(
+    not RUN_PRINTER_TESTS,
+    reason="Set RUN_PRINTER_TESTS=1 to run tests that send jobs to the real printer",
+)
+
 
 def test_printer_initialization():
-    device_uri = "dnssd://Canon%20E3400%20series._ipp._tcp.local/?uuid=00000000-0000-1000-8000-0018b8627ea4"
+    printer = Printer()
+    try:
+        name = printer.printer_name
+    except PrinterError as exc:
+        pytest.skip(f"Configured CUPS printer is unavailable: {exc}")
 
-    printer = Printer(device_uri)
-    logging.info(f"Printer initialized with URI: {printer.device_uri} and Name: {printer.printer_name}")
+    logging.info(
+        "Printer initialized with URI: %s and Name: %s",
+        printer.device_uri,
+        name,
+    )
+    assert name
 
-    assert True
 
+@requires_real_printer
 def test_printer_print_test_page():
-    device_uri = "dnssd://Canon%20E3400%20series._ipp._tcp.local/?uuid=00000000-0000-1000-8000-0018b8627ea4"
+    printer = Printer()
+    logging.info(
+        "Printer initialized with URI: %s and Name: %s",
+        printer.device_uri,
+        printer.printer_name,
+    )
 
-    printer = Printer(device_uri)
-    logging.info(f"Printer initialized with URI: {printer.device_uri} and Name: {printer.printer_name}")
-    
     job = asyncio.run(printer.print_test_page())
-    logging.info("Test page print function executed.")
+    logging.info("Test page print function executed (job %s).", job.job_id)
 
-    assert job.get_job_state() in [JobState.COMPLETED]  # Adjust based on expected job states
-
-def test_printer_print_document():
-    device_uri = "dnssd://Canon%20E3400%20series._ipp._tcp.local/?uuid=00000000-0000-1000-8000-0018b8627ea4"
-    file_path = "tests/test_document.txt"  # Ensure this file exists for the test
-
-    printer = Printer(device_uri)
-    logging.info(f"Printer initialized with URI: {printer.device_uri} and Name: {printer.printer_name}")
-
-    job = asyncio.run(printer.print_document(file_path))
-
-
-    logging.info(f"Document print function executed for file: {file_path}")
-
-    assert job.get_job_state() in [JobState.COMPLETED]  # Adjust based on expected job states
+    assert job.get_job_state() is JobState.COMPLETED

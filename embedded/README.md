@@ -9,31 +9,211 @@ async def on_qr(event: Event) -> None:
     await app.transition(State.VERIFYING)
 ```
 
-`src/runtime.py` provides the runtime. Normal features should only need to be
-added to `src/handlers.py`.
+`src/runtime.py` provides the runtime. Feature modules live under
+`src/features/` and expose `register(app)`; `src/handlers.py` includes them
+explicitly with `app.include(...)`, similar to FastAPI routers.
 
 ## Files
 
-| File | Purpose |
-|---|---|
-| `src/runtime.py` | The runtime: `Kiosk`, `State`, `Capability`, `Event`, decorators, state transitions |
-| `src/app.py` | Creates the single shared `app = Kiosk(...)` instance |
-| `src/handlers.py` | **Add features here** using `@app` decorators |
-| `src/main.py` | Entrypoint: starts the event loop and handles Ctrl+C / `SIGTERM` |
-| `src/printer/` | CUPS printer wrapper (separate hardware adapter) |
+| File              | Purpose                                                                             |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| `src/runtime.py`  | The runtime: `Kiosk`, `State`, `Capability`, `Event`, decorators, state transitions |
+| `src/config.py`   | Environment configuration loaded from `.env`                                        |
+| `src/api/`        | Backend HTTP client for printer status, claim, and result reporting                 |
+| `src/camera/`     | OpenCV camera wrapper and pyzbar QR decoding                                        |
+| `src/features/`   | Feature modules exposing `register(app)` handlers                                   |
+| `src/app.py`      | Creates the single shared `app = Kiosk(...)` instance                               |
+| `src/handlers.py` | Explicitly includes features with `app.include(...)`                                |
+| `src/main.py`     | Entrypoint: starts the event loop and handles Ctrl+C / `SIGTERM`                    |
+| `src/printer/`    | CUPS printer wrapper and ZIP archive extraction/options                             |
+| `printer_docs/`   | Printer-specific CUPS option mapping and observed device notes                      |
 
-Current default state is `State.IDLE` in `src/app.py`. No features are
-registered yet; `src/handlers.py` contains commented examples.
+The app starts in `State.IDLE`. The startup hook in
+`src/features/testing.py` transitions it to `State.TESTING` and runs the
+startup checks before moving to `State.SCANNING`.
+
+## Configuration
+
+Copy `.env.example` to `.env` and set the values for the kiosk:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PRINTER_DEVICE_URI` | none | CUPS device URI used to find the printer queue |
+| `BACKEND_URL` | `http://localhost:8080` | Backend server base URL |
+| `DEVICE_TOKEN` | none | Raw printer device token (falls back to `DEVICE_TOKEN_HASH`) |
+| `CAMERA_DEVICE_URI` | `/dev/video0` | Camera device path |
+| `CAMERA_WIDTH` | `640` | Camera capture width |
+| `CAMERA_HEIGHT` | `480` | Camera capture height |
+| `SCAN_INTERVAL_SECONDS` | `1.0` | Seconds between QR scan attempts |
+| `TEST_RETRY_SECONDS` | `5.0` | Seconds before retrying failed startup checks |
+| `PRINT_JOB_TIMEOUT_SECONDS` | `300.0` | Maximum wait for one CUPS print job before canceling and failing it |
+| `SKIP_PRINTER` | `false` | Skip the startup printer check |
+| `SKIP_CAMERA` | `false` | Skip the startup camera check |
+
+## Startup test flow
+
+On startup the kiosk enters `State.TESTING` and emits `testing.check`:
+
+1. Runs `Camera.check()` unless `SKIP_CAMERA=true`.
+2. Runs `Printer.check()` unless `SKIP_PRINTER=true`.
+3. Calls `POST /printers/status` with `ONLINE` using `DEVICE_TOKEN`.
+
+If all checks pass it transitions to `State.SCANNING`. Otherwise it logs the
+failed checks and retries after `TEST_RETRY_SECONDS` while staying in
+`State.TESTING`. On graceful shutdown it calls `POST /printers/status` with
+`OFFLINE` on a best-effort basis (5-second timeout) if the printer was marked
+`ONLINE`.
+
+## Scanning flow
+
+Entering `State.SCANNING` opens the camera. A periodic task runs every
+`SCAN_INTERVAL_SECONDS` and only scans while the state is `SCANNING` and the
+camera has finished opening:
+
+1. Captures one low-resolution frame and decodes QR codes with pyzbar.
+2. When a QR payload is found, emits `qr.detected`.
+3. The handler transitions to `State.VERIFYING` and emits
+   `verify.requested` with the scanned token.
+4. Leaving `State.SCANNING` releases the camera.
+
+`SKIP_CAMERA=true` only skips the startup check; scanning still requires a
+camera. Camera open or read failures transition to `State.ERROR`.
+
+## Verification flow
+
+On `verify.requested` while in `State.VERIFYING`, the kiosk calls
+`api.claim_print_request(token)`:
+
+1. On `200 application/zip`, it logs the request/printer IDs and ZIP size,
+   transitions to `State.PRINTING`, and emits `print.requested` with the
+   `ClaimedPrintRequest` (ZIP bytes and IDs) for the printing feature.
+2. On any backend error or non-200 response, it logs the HTTP status and detail
+   and transitions back to `State.SCANNING`, reopening the camera for another
+   scan.
+
+Verification claims the request on the backend, so it consumes the QR code and
+debits credits even if printing later fails.
+
+## Printing flow
+
+On `print.requested` while in `State.PRINTING`, the kiosk handles the claimed
+ZIP in memory:
+
+1. Extracts the archive into a fresh temporary directory after validating
+   `manifest.json`, archive paths, and per-file SHA-256 checksums.
+2. Prints each manifest file sequentially with `await printer.print_document(...)`
+   using the manifest `copies` value, waiting for each CUPS job to complete.
+   Each job times out after `PRINT_JOB_TIMEOUT_SECONDS`; persistent CUPS/IPP
+   printer error reasons (e.g. `other-error`, `*-error`) or `job-stopped`, and a
+   `COMPLETED` job reporting zero sheets or `job-completed-with-errors`, are
+   treated as failures. Printer error reasons are confirmed for 2 seconds before
+   canceling so transient/stale state does not abort a healthy job. On error or
+   timeout the stuck CUPS job is canceled and the error message includes the
+   available CUPS reasons/message.
+3. Maps manifest settings to the Canon E3470 CUPS options stored in
+   `printer_docs/e3470/options.json`: always `fit-to-page=true`, plus
+   `ColorModel` (`RGB` or `Gray`) and `cupsPrintQuality`. The manifest's
+   requested paper size/dimensions are ignored and no `PageSize` option is sent,
+   so printing uses the printer queue's loaded/default paper (currently A4).
+4. Reports `COMPLETED` if every file printed, otherwise `FAILED` with the
+   collected CUPS job IDs and error message.
+5. Deletes the temporary extracted files in all cases, even if printing or
+   reporting fails.
+6. After reporting the result:
+   - If every file printed and the backend accepted the `COMPLETED` report,
+     transitions back to `State.SCANNING`, reopening the camera for the next QR.
+   - If printing failed, or the successful result could not be reported,
+     transitions to `State.ERROR`, which requires manual intervention/restart.
+
+Printing still never returns to a previous state on failure.
+
+## Backend API client
+
+All backend HTTP calls live in `src/api/client.py` and use the raw
+`DEVICE_TOKEN` from configuration. Import the shared client with:
+
+```python
+from .api import api
+```
+
+Available methods:
+- `await api.set_printer_status("ONLINE" | "OFFLINE")`
+- `await api.claim_print_request(qr_token)` — returns the ZIP bytes plus
+  `print_request_id` and `printer_id`
+- `await api.report_print_result(print_request_id, "COMPLETED" | "FAILED", cups_job_id=..., message=...)`
+
+Failed requests raise `APIError` with `.status_code` (or `None` for network
+errors) and `.detail`.
+
+## Camera adapter
+
+`src/camera/` wraps `cv2.VideoCapture` and `pyzbar`. Its methods are blocking, so
+call them from handlers with `await asyncio.to_thread(...)`.
+
+- `camera.check()` opens the camera, reads one frame, and releases it. It is
+  skipped when `SKIP_CAMERA=true` and raises `CameraError` on failure.
+- `camera.open()` opens the configured device and applies `CAMERA_WIDTH` and
+  `CAMERA_HEIGHT`.
+- `camera.read_frame()` returns one BGR frame.
+- `camera.read_qr()` captures a frame, converts it to grayscale, and returns the
+  first UTF-8 QR payload or `None`.
+- `camera.close()` releases the device.
+
+## Printer adapter
+
+`src/printer/` wraps CUPS and imports it lazily, so creating the printer and
+calling `check()` do not touch CUPS when `SKIP_PRINTER=true`.
+
+- `printer.check()` finds the CUPS queue matching `PRINTER_DEVICE_URI` and raises
+  `PrinterError` if CUPS or the queue is unavailable. It is skipped when
+  `SKIP_PRINTER=true`.
+- `await printer.print_document(path, copies=1, options=None)` sends one file to
+  CUPS with the `copies` option, waits for the job to reach `COMPLETED`, and
+  raises `PrinterError` if the job is aborted, canceled, stopped, reports
+  persistent fatal CUPS/IPP printer reasons, completes with zero sheets, or
+  exceeds `PRINT_JOB_TIMEOUT_SECONDS`. Failure messages include CUPS
+  `job-state-reasons`, `job-printer-state-reasons`, and
+  `job-printer-state-message` when available. Stuck jobs are canceled on error
+  or timeout. Await each call before starting the next file.
+- `await printer.print_test_page()` sends a CUPS test page and waits for
+  completion with the same failure handling.
+
+Use the actual Canon Pixma E3470 queue URI for `PRINTER_DEVICE_URI` (check with
+`lpstat -v`). Printer-specific CUPS option mappings and observed device notes
+live in `printer_docs/e3470/`.
+
+### Manual scan test
+
+Point a QR code at the camera and run:
+
+```sh
+cd embedded
+uv run python manual_scan_test.py
+```
+
+The script prints each newly detected QR payload every `SCAN_INTERVAL_SECONDS`.
+With `VERIFY_SCANNED_QR = True` (the default at the top of the script), it also
+calls the backend claim endpoint and prints whether the QR was verified, along
+with the request/printer IDs and ZIP size. Set `VERIFY_SCANNED_QR = False` to
+scan only. Note that verification consumes the QR code and debits credits.
 
 ## Quick start
 
 ```sh
 cd embedded
-uv run python -m src.main     # starts in IDLE and runs until Ctrl+C / SIGTERM
+uv run python -m src.main          # starts in IDLE, enters TESTING, runs until Ctrl+C / SIGTERM
+uv run python manual_scan_test.py  # manual camera/QR scan test
 uv run pytest tests/test_runtime.py
 ```
 
 The runtime tests use only the standard library + `pytest`.
+
+The real printer test is skipped by default. Run it explicitly to send a single
+CUPS test page to the configured printer:
+
+```sh
+RUN_PRINTER_TESTS=1 uv run pytest tests/test_printer.py
+```
 
 ## Orange Pi (Armbian) setup
 
@@ -47,7 +227,7 @@ Make sure the kiosk user is in the `video` group to access `/dev/video*`.
 
 ## Core concepts
 
-- **State** — what the kiosk is currently doing: `IDLE`, `SCANNING`,
+- **State** — what the kiosk is currently doing: `TESTING`, `IDLE`, `SCANNING`,
   `VERIFYING`, `PRINTING`, `ERROR`.
 - **Capability** — an action allowed only in certain states (for example,
   `CAMERA` and `QR_SCAN` are only allowed in `SCANNING`; `PRINT` only in
@@ -58,13 +238,31 @@ Make sure the kiosk user is in the `video` group to access `/dev/video*`.
 
 ## Adding handlers with decorators
 
-Everything below goes in `src/handlers.py`. Import what you need from
-`.app` and `.runtime`:
+Feature handlers live in modules under `src/features/`. Each module exposes a
+`register(app)` function containing its decorators, and `src/handlers.py`
+includes it explicitly:
 
 ```python
-from .app import app
-from .runtime import Capability, Event, State
+# src/features/example.py
+from ..runtime import Kiosk
+
+def register(app: Kiosk) -> None:
+    @app.on("qr.detected")
+    async def on_qr(event) -> None:
+        ...
 ```
+
+```python
+# src/handlers.py
+from .app import app
+from .features import example
+
+app.include(example.register)
+```
+
+From a feature module, import what you need from `..runtime` (for example
+`Capability`, `Event`, `Kiosk`, `State`). The decorators below go inside
+`register(app)`.
 
 ### `@app.on(event, state=None, capability=None)`
 
@@ -195,10 +393,9 @@ Typical places that call `transition()`:
 
 1. **Event handlers** — e.g. after a QR is detected, transition
    `SCANNING -> VERIFYING`.
-2. **Tasks** — e.g. after printing succeeds, transition
-   `PRINTING -> SCANNING`.
+2. **Tasks** — e.g. retry failed startup checks while staying in `TESTING`.
 3. **Normal code in a handler** — after verification succeeds/fails,
-   transition to `PRINTING` or `ERROR`.
+   transition to `PRINTING` or back to `SCANNING`.
 
 State hooks (`on_enter` / `on_exit`) must **not** call `transition()`; emit an
 event instead (see above).
@@ -246,9 +443,10 @@ async def print_job(event: Event) -> None:
     try:
         await printer.print_document(event.payload)
     except Exception as exc:
-        await app.emit("print.failed", str(exc))
+        # Report FAILED and transition to ERROR for manual intervention.
+        logger.error("Print failed: %s", exc)
         return
-    await app.transition(State.SCANNING)
+    # Report COMPLETED, then transition back to SCANNING if reporting succeeded.
 ```
 
 Because `transition()` awaits the exit/enter hooks, keep hooks fast (start/stop
@@ -261,6 +459,7 @@ Capabilities restrict what each state is allowed to do:
 
 | State | Allowed capabilities |
 |---|---|
+| `TESTING` | none |
 | `IDLE` | none |
 | `SCANNING` | `CAMERA`, `QR_SCAN` |
 | `VERIFYING` | `VERIFY` |
@@ -328,5 +527,6 @@ When `await app.run()` starts:
 8. `on_shutdown` hooks run.
 
 `main.py` imports `src/handlers.py` before calling `app.run()`, which is what
-registers all decorators. Keep feature handlers in `src/handlers.py` (or make
-sure any additional module is imported before `app.run()`).
+includes all features with `app.include(...)`. Keep feature modules under
+`src/features/` and add their `register` functions in `src/handlers.py` (or
+make sure any additional module is imported before `app.run()`).

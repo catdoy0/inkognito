@@ -57,12 +57,12 @@ PRICING_BANDS = [
     {
         "color_mode": ColorMode.BLACK_AND_WHITE,
         "min_coverage": Decimal("0"),
-        "max_coverage": Decimal("5"),
+        "max_coverage": Decimal("6"),
         "price_per_page_centavos": 400,
     },
     {
         "color_mode": ColorMode.BLACK_AND_WHITE,
-        "min_coverage": Decimal("5"),
+        "min_coverage": Decimal("6"),
         "max_coverage": Decimal("10"),
         "price_per_page_centavos": 500,
     },
@@ -94,12 +94,12 @@ PRICING_BANDS = [
     {
         "color_mode": ColorMode.COLOR,
         "min_coverage": Decimal("0"),
-        "max_coverage": Decimal("5"),
+        "max_coverage": Decimal("6"),
         "price_per_page_centavos": 700,
     },
     {
         "color_mode": ColorMode.COLOR,
-        "min_coverage": Decimal("5"),
+        "min_coverage": Decimal("6"),
         "max_coverage": Decimal("10"),
         "price_per_page_centavos": 1000,
     },

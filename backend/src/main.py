@@ -5,13 +5,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 from starlette.responses import JSONResponse
 
-from src.config import APP_ENV, CORS_ORIGINS, IS_DEVELOPMENT, validate_config
+from src.config import (
+    APP_ENV,
+    CORS_ORIGINS,
+    IS_DEVELOPMENT,
+    MAX_REQUEST_BODY_SIZE_BYTES,
+    validate_config,
+)
 from src.database import assert_database_ready, ensure_default_super_admin
+from src.modules.storage import delete_completed_print_request_uploads
 from src.routes.auth import router as auth_router
 from src.routes.dev import router as dev_router
 from src.routes.paper_sizes import router as paper_sizes_router
-from src.routes.printers import router as printers_router
 from src.routes.print_requests import router as print_requests_router
+from src.routes.printers import router as printers_router
 
 # from src.routes.payments import router as payments_router
 
@@ -23,6 +30,7 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("Database is not ready; apply migrations before startup")
 
     ensure_default_super_admin()
+    delete_completed_print_request_uploads()
 
     development_mode = "ENABLED" if IS_DEVELOPMENT else "DISABLED"
     print(f"""
@@ -53,7 +61,7 @@ app.add_middleware(
 
 app.add_middleware(
     RequestBodyLimitMiddleware,
-    max_body_size=10 * 1024 * 1024 # 10mb
+    max_body_size=MAX_REQUEST_BODY_SIZE_BYTES,
 )
 
 app.include_router(auth_router, prefix="/auth")

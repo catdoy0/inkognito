@@ -2,7 +2,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
 
-from src.config import PRICING_DPI, PRICING_MAX_PAGES
+from src.config import DEFAULT_PRICE_BANDS, PRICING_DPI, PRICING_MAX_PAGES
 from src.models.enums import ColorMode
 from src.models.paper_sizes import Paper_Sizes
 from src.models.print_prices import Print_Prices
@@ -33,6 +33,25 @@ class FilePricing:
     subtotal_cost_centavos: int
 
 
+def _default_price_band(coverage: Decimal, color_mode: ColorMode) -> Print_Prices:
+    for min_cov, max_cov, bw_price, color_price in DEFAULT_PRICE_BANDS:
+        if min_cov <= coverage and (max_cov is None or coverage < max_cov):
+            return Print_Prices(
+                color_mode=color_mode,
+                min_coverage=min_cov,
+                max_coverage=max_cov,
+                price_per_page_centavos=(
+                    bw_price
+                    if color_mode == ColorMode.BLACK_AND_WHITE
+                    else color_price
+                ),
+                is_active=True,
+            )
+    raise MissingPriceBandError(
+        f"No active price band for {color_mode.value} at {coverage}% coverage"
+    )
+
+
 def find_price_band(
     coverage: Decimal,
     color_mode: ColorMode,
@@ -54,9 +73,7 @@ def find_price_band(
     ]
 
     if not matches:
-        raise MissingPriceBandError(
-            f"No active price band for {color_mode.value} at {coverage}% coverage"
-        )
+        return _default_price_band(coverage, color_mode)
     if len(matches) > 1:
         ids = sorted(
             band.id for band in matches if band.id is not None

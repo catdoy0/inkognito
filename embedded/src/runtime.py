@@ -30,6 +30,7 @@ Handler = Callable[..., Any]
 
 
 class State(str, Enum):
+    TESTING = "testing"
     IDLE = "idle"
     SCANNING = "scanning"
     VERIFYING = "verifying"
@@ -47,6 +48,7 @@ class Capability(str, Enum):
 # Only these capabilities are allowed in each state. Anything else is rejected
 # by require() and filtered out when events are dispatched.
 STATE_CAPABILITIES: dict[State, frozenset[Capability]] = {
+    State.TESTING: frozenset(),
     State.IDLE: frozenset(),
     State.SCANNING: frozenset({Capability.CAMERA, Capability.QR_SCAN}),
     State.VERIFYING: frozenset({Capability.VERIFY}),
@@ -105,8 +107,12 @@ class Kiosk:
         self._running = False
 
     # ------------------------------------------------------------------
-    # Decorators
+    # Feature registration and decorators
     # ------------------------------------------------------------------
+    def include(self, register: Callable[[Kiosk], None]) -> None:
+        """Register a feature on this app, like including a router."""
+        register(self)
+
     def on(
         self,
         event: str,

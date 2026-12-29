@@ -10,7 +10,6 @@ from src.models.paper_sizes import Paper_Sizes
 from src.models.print_prices import Print_Prices
 from src.modules.pricing import (
     InvalidFileError,
-    MissingPriceBandError,
     PageLimitExceededError,
     PricingConfigurationError,
     PricingValidationError,
@@ -145,12 +144,20 @@ def test_png_and_jpeg_bytes_are_analyzed():
     ) == [Decimal("0.0000")]
 
 
-def test_rejects_empty_corrupt_and_unsupported_files():
+def test_rejects_empty_corrupt_and_unsupported_files(monkeypatch):
+    from src.modules.pricing import analysis as pricing_analysis
+
     with pytest.raises(InvalidFileError):
         analyze_file_bytes(b"", ColorMode.COLOR)
 
     with pytest.raises(InvalidFileError):
         analyze_file_bytes(b"not a real image", ColorMode.COLOR)
+
+    monkeypatch.setattr(pricing_analysis, "MAX_IMAGE_PIXELS", 100)
+    buffer = BytesIO()
+    Image.new("RGB", (20, 20), (255, 255, 255)).save(buffer, format="PNG")
+    with pytest.raises(InvalidFileError, match="pixel limit"):
+        analyze_file_bytes(buffer.getvalue(), ColorMode.COLOR)
 
     gif_buffer = BytesIO()
     Image.new("RGB", (10, 10), (255, 255, 255)).save(gif_buffer, format="GIF")
@@ -193,8 +200,18 @@ def test_price_band_lookup_boundaries_and_active_filter():
     assert find_price_band(Decimal("57.84"), ColorMode.COLOR, bands).id == 5
 
     inactive_only = [_price_band(99, ColorMode.COLOR, "0", None, 100, is_active=False)]
-    with pytest.raises(MissingPriceBandError):
-        find_price_band(Decimal("10"), ColorMode.COLOR, inactive_only)
+    fallback = find_price_band(Decimal("10"), ColorMode.COLOR, inactive_only)
+    assert fallback.id is None
+    assert fallback.price_per_page_centavos == 1500
+
+    no_bands = find_price_band(Decimal("80"), ColorMode.BLACK_AND_WHITE, [])
+    assert no_bands.id is None
+    assert no_bands.price_per_page_centavos == 2000
+
+    gap_band = [_price_band(1, ColorMode.COLOR, "0", "5", 1000)]
+    gap_fallback = find_price_band(Decimal("10"), ColorMode.COLOR, gap_band)
+    assert gap_fallback.id is None
+    assert gap_fallback.price_per_page_centavos == 1500
 
 
 def test_overlapping_price_bands_are_rejected():

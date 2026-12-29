@@ -11,8 +11,10 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
+from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 
 import src.models  # noqa: F401
+from src.config import MAX_FILE_SIZE_BYTES, MAX_REQUEST_BODY_SIZE_BYTES
 from src.database import get_session
 from src.models.enums import (
     ColorMode,
@@ -123,6 +125,10 @@ def cart_env(tmp_path, monkeypatch):
 
     state = {"user_id": ids.user1_id}
     app = FastAPI()
+    app.add_middleware(
+        RequestBodyLimitMiddleware,
+        max_body_size=MAX_REQUEST_BODY_SIZE_BYTES,
+    )
     app.include_router(print_requests_router)
     app.include_router(paper_sizes_router)
 
@@ -310,6 +316,42 @@ def test_upload_can_create_draft_and_append_in_one_request(cart_env):
     with Session(cart_env.engine) as session:
         assert len(session.exec(select(Print_Requests)).all()) == 1
         assert len(session.exec(select(File_Records)).all()) == 2
+
+
+def test_upload_enforces_per_file_size_limit(cart_env):
+    client = cart_env.client
+
+    at_limit = client.post(
+        "/print-requests/upload_file",
+        files={
+            "file": (
+                "at-limit.png",
+                b"x" * MAX_FILE_SIZE_BYTES,
+                "image/png",
+            )
+        },
+    )
+    # Multipart overhead is allowed through the request-body limit, and the
+    # exact per-file limit reaches file validation rather than being rejected.
+    assert at_limit.status_code == 400
+
+    over_limit = client.post(
+        "/print-requests/upload_file",
+        files={
+            "file": (
+                "too-large.png",
+                b"x" * (MAX_FILE_SIZE_BYTES + 1),
+                "image/png",
+            )
+        },
+    )
+    assert over_limit.status_code == 413
+    assert over_limit.json()["detail"] == "File size limit is 10 MiB."
+
+    with Session(cart_env.engine) as session:
+        assert session.exec(select(Print_Requests)).all() == []
+        assert session.exec(select(File_Records)).all() == []
+    assert list(cart_env.storage_dir.iterdir()) == []
 
 
 def test_upload_rejects_file_that_would_exceed_request_size_limit(

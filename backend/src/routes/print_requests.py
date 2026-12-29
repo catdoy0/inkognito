@@ -1,4 +1,3 @@
-import asyncio
 import filecmp
 import logging
 import tempfile
@@ -16,9 +15,10 @@ from fastapi import (
     UploadFile,
     status,
 )
+from sqlalchemy import update
 from sqlmodel import Session, select
 
-from src.config import MAX_PRINT_REQUEST_SIZE_BYTES
+from src.config import MAX_FILE_SIZE_BYTES, MAX_PRINT_REQUEST_SIZE_BYTES
 from src.database import get_session
 from src.models.enums import ColorMode, FileStatus, PrintRequestStatus
 from src.models.file_records import File_Records
@@ -66,11 +66,14 @@ def _get_owned_request_or_404(
     session: Session,
     request_id: int,
     user_id: int,
+    *,
+    for_update: bool = False,
 ) -> Print_Requests:
     print_request = print_request_sql.get_request_for_user(
         session,
         request_id,
         user_id,
+        for_update=for_update,
     )
     if print_request is None:
         raise HTTPException(
@@ -117,15 +120,44 @@ def _reopen_expired_unused_ready_if_needed(
     """Lazily return an expired, unclaimed READY request to an editable DRAFT."""
     if not _is_unused_ready_with_qr(print_request):
         return False
-    if not is_qr_expired(print_request.qr_expires_at):
+    now = datetime.now(UTC)
+    if not is_qr_expired(print_request.qr_expires_at, now):
+        return False
+    request_id = print_request.id
+    if request_id is None:
         return False
 
-    _reopen_ready_request_as_draft(print_request)
-    print_request.updated_at = datetime.now(UTC)
-    session.add(print_request)
+    result = session.exec(
+        update(Print_Requests)
+        .where(
+            Print_Requests.id == request_id,  # type: ignore[arg-type]
+            Print_Requests.status == PrintRequestStatus.READY,  # type: ignore[arg-type]
+            Print_Requests.qr_token_hash.is_not(None),  # type: ignore[union-attr]
+            Print_Requests.qr_expires_at.is_not(None),  # type: ignore[union-attr]
+            Print_Requests.qr_expires_at <= now,  # type: ignore[operator]
+            Print_Requests.qr_claimed_at.is_(None),  # type: ignore[union-attr]
+            Print_Requests.qr_used_at.is_(None),  # type: ignore[union-attr]
+        )
+        .values(
+            status=PrintRequestStatus.DRAFT,
+            qr_token_hash=None,
+            qr_created_at=None,
+            qr_expires_at=None,
+            qr_claimed_at=None,
+            qr_used_at=None,
+            claimed_by_printer_id=None,
+            updated_at=now,
+        )
+    )
+    if result.rowcount != 1:
+        # Another request changed the row (for example a concurrent claim)
+        # while this request was checking expiry; use the latest state.
+        session.refresh(print_request)
+        return False
+
     if commit:
         session.commit()
-        session.refresh(print_request)
+    session.refresh(print_request)
     return True
 
 
@@ -334,6 +366,17 @@ def _has_duplicate_file_in_request(
     return False
 
 
+def _ensure_file_size_within_limit(
+    incoming_size_bytes: int,
+) -> None:
+    if incoming_size_bytes > MAX_FILE_SIZE_BYTES:
+        limit_mib = MAX_FILE_SIZE_BYTES / (1024 * 1024)
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"File size limit is {limit_mib:g} MiB.",
+        )
+
+
 def _ensure_request_size_within_limit(
     session: Session,
     print_request: Print_Requests,
@@ -509,17 +552,20 @@ def upload_file(
             session,
             print_request_id,
             user.id or 0,
+            for_update=True,
         )
         _ensure_upload_target(print_request)
     else:
         print_request = print_request_sql.get_draft_request_for_user(
             session,
             user.id or 0,
+            for_update=True,
         )
         if print_request is None:
             ready_request = print_request_sql.get_latest_ready_request_for_user(
                 session,
                 user.id or 0,
+                for_update=True,
             )
             if ready_request is not None and _is_unused_ready_with_qr(ready_request):
                 print_request = ready_request
@@ -531,6 +577,8 @@ def upload_file(
                 )
 
     data = file.file.read()
+    _ensure_file_size_within_limit(len(data))
+    _ensure_request_size_within_limit(session, print_request, len(data))
     if _has_duplicate_file_in_request(session, print_request, data):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -544,7 +592,6 @@ def upload_file(
         copies,
         paper_size_id,
     )
-    _ensure_request_size_within_limit(session, print_request, len(data))
     return _persist_upload(
         session,
         print_request,
@@ -575,8 +622,13 @@ def generate_qr(
         session,
         print_request_id,
         user.id or 0,
+        for_update=True,
     )
-    _reopen_expired_unused_ready_if_needed(session, print_request)
+    _reopen_expired_unused_ready_if_needed(
+        session,
+        print_request,
+        commit=False,
+    )
     if print_request.status == PrintRequestStatus.READY:
         if not _is_unused_ready_with_qr(print_request):
             raise HTTPException(
@@ -633,7 +685,7 @@ def generate_qr(
     "/wait_for_claim/{print_request_id}",
     response_model=PrintRequestClaimWaitRead,
 )
-async def wait_for_claim(
+def wait_for_claim(
     print_request_id: int,
     timeout_seconds: int = Query(
         default=LONG_POLL_TIMEOUT_SECONDS,
@@ -688,7 +740,7 @@ async def wait_for_claim(
         if remaining <= 0:
             return response.model_copy(update={"timed_out": True})
 
-        await asyncio.sleep(min(LONG_POLL_POLL_INTERVAL_SECONDS, remaining))
+        time.sleep(min(LONG_POLL_POLL_INTERVAL_SECONDS, remaining))
 
 
 @router.patch(
@@ -707,6 +759,7 @@ def update_print_request_file(
         session,
         print_request_id,
         user.id or 0,
+        for_update=True,
     )
     reopened = _reopen_expired_unused_ready_if_needed(
         session,
@@ -783,6 +836,7 @@ def delete_print_request_file(
         session,
         print_request_id,
         user.id or 0,
+        for_update=True,
     )
     _reopen_expired_unused_ready_if_needed(
         session,

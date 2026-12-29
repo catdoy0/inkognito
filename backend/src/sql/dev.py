@@ -4,6 +4,7 @@ from decimal import Decimal
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, select
 
+from src.config import DEFAULT_PRICE_BANDS
 from src.database import engine
 from src.models.enums import ColorMode, PrinterStatus, TransactionType
 from src.models.paper_sizes import Paper_Sizes
@@ -361,16 +362,6 @@ _DEFAULT_PAPER_SIZES = (
     },
 )
 
-# (min_coverage, max_coverage, B&W price per page, color price per page)
-_DEFAULT_PRICE_BANDS = (
-    (Decimal(0), Decimal(5), 400, 700),
-    (Decimal(5), Decimal(10), 500, 1000),
-    (Decimal(10), Decimal(25), 800, 1500),
-    (Decimal(25), Decimal(50), 1200, 2000),
-    (Decimal(50), Decimal(75), 1600, 2500),
-    (Decimal(75), None, 2000, 3000),
-)
-
 
 def seed_dev_defaults() -> tuple[int, int]:
     papers_created = 0
@@ -391,7 +382,7 @@ def seed_dev_defaults() -> tuple[int, int]:
             select(func.count()).select_from(Print_Prices)
         ).one()
         if existing_price_count == 0:
-            for min_cov, max_cov, bw_price, color_price in _DEFAULT_PRICE_BANDS:
+            for min_cov, max_cov, bw_price, color_price in DEFAULT_PRICE_BANDS:
                 for color_mode, price in (
                     (ColorMode.BLACK_AND_WHITE, bw_price),
                     (ColorMode.COLOR, color_price),

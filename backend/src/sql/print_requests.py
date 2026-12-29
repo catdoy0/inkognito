@@ -22,6 +22,8 @@ def list_requests_for_user(
 def get_draft_request_for_user(
     session: Session,
     user_id: int,
+    *,
+    for_update: bool = False,
 ) -> Print_Requests | None:
     statement = (
         select(Print_Requests)
@@ -31,12 +33,16 @@ def get_draft_request_for_user(
         )
         .order_by(Print_Requests.id.desc())  # type: ignore[arg-type]
     )
+    if for_update:
+        statement = statement.with_for_update()
     return session.exec(statement).first()
 
 
 def get_latest_ready_request_for_user(
     session: Session,
     user_id: int,
+    *,
+    for_update: bool = False,
 ) -> Print_Requests | None:
     statement = (
         select(Print_Requests)
@@ -46,6 +52,8 @@ def get_latest_ready_request_for_user(
         )
         .order_by(Print_Requests.id.desc())  # type: ignore[arg-type]
     )
+    if for_update:
+        statement = statement.with_for_update()
     return session.exec(statement).first()
 
 
@@ -53,11 +61,15 @@ def get_request_for_user(
     session: Session,
     request_id: int,
     user_id: int,
+    *,
+    for_update: bool = False,
 ) -> Print_Requests | None:
     statement = select(Print_Requests).where(
         Print_Requests.id == request_id,
         Print_Requests.user_id == user_id,
     )
+    if for_update:
+        statement = statement.with_for_update()
     return session.exec(statement).first()
 
 
