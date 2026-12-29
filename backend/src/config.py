@@ -5,8 +5,18 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-env_path = Path(__file__).resolve().parents[2] / ".env"
-load_dotenv(dotenv_path=env_path)
+_config_file = Path(__file__).resolve()
+_env_search_dirs = (_config_file.parent, *_config_file.parents)
+env_path = next(
+    (
+        directory / ".env"
+        for directory in dict.fromkeys(_env_search_dirs)
+        if (directory / ".env").is_file()
+    ),
+    None,
+)
+if env_path is not None:
+    load_dotenv(dotenv_path=env_path)
 
 
 class DatabaseKind(str, Enum):
