@@ -40,9 +40,9 @@ export default function AreYouSureModal({
       className="modal-open p-6"
     >
       <div className="mb-5 flex flex-col items-start justify-between border-b-2 border-black/10 dark:border-white/10">
-        <div className="mb-3 flex gap-2 flex-row">
-          {variant === "danger" && <TriangleAlert size={21} className="text-slate-400" />}
-          <p className="text-xs font-bold tracking-widest text-slate-400">
+        <div className="mb-3 flex gap-2 flex-row text-slate-400">
+          {variant === "danger" && <TriangleAlert size={17}/>}
+          <p className="text-xs font-bold tracking-widest">
             {variant === "danger" ? "WARNING —" : "PLEASE CONFIRM —"}
           </p>
         </div>
