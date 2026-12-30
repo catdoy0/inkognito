@@ -123,7 +123,7 @@ REFRESH_TOKEN_EXPIRE_DAYS = 7
 AUTH_COOKIE_OPTIONS = {
     "httponly": True,
     "secure": True,
-    "samesite": "lax",
+    "samesite": "none",
 }
 
 
