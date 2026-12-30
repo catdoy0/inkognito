@@ -73,6 +73,17 @@
 }
 
 
+@utility no-spinner {
+  -moz-appearance: textfield;
+
+  &::-webkit-inner-spin-button,
+  &::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+}
+
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {

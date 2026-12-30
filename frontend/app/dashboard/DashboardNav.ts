@@ -23,8 +23,10 @@ const myOrders = { label: "My Orders", href: DASHBOARD_ROUTES.MY_ORDERS, icon: L
 const creditBalance = { label: "Credit Balance", href: DASHBOARD_ROUTES.CREDIT_BALANCE, icon: Wallet };
 const accountSettings = { label: "Account Settings", href: DASHBOARD_ROUTES.ACCOUNT_SETTINGS, icon: Settings2 };
 
+const testPrint = { label: "Test Print", href: DASHBOARD_ROUTES.TESTPRINT, icon: Printer };
+
 const userSections: DashboardSidebarSection[] = [
-  { label: "", items: [home, print, aiCrop, orderSummary, myOrders, creditBalance, accountSettings] },
+  { label: "", items: [home, print, aiCrop, orderSummary, myOrders, creditBalance, accountSettings, testPrint] },
 ];
 
 const administratorSections: DashboardSidebarSection[] = [

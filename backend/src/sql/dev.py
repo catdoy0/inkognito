@@ -360,6 +360,13 @@ _DEFAULT_PAPER_SIZES = (
         "height_in": Decimal("11.69"),
         "is_active": False,
     },
+    {
+        "name": "US Legal",
+        "price_increase_centavos": 1,
+        "width_in": Decimal("8.50"),
+        "height_in": Decimal("14.00"),
+        "is_active": False,
+    },
 )
 
 

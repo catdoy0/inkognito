@@ -1,24 +1,9 @@
 import type { AuthSession, SignUpPayload } from "@/types/auth";
+import { readApiError } from "./api-fetch";
 import { API_URL } from "./config";
 
 let refreshInFlight: Promise<AuthSession | null> | null = null;
 const REFRESH_TIMEOUT_MS = 10_000;
-
-async function readError(response: Response, fallback: string) {
-  try {
-    const result: { detail?: unknown } = await response.json();
-    if (typeof result.detail === "string") return result.detail;
-    if (Array.isArray(result.detail)) {
-      return result.detail
-        .map((item: { msg?: unknown }) => typeof item?.msg === "string" ? item.msg : "")
-        .filter(Boolean)
-        .join(" ") || fallback;
-    }
-  } catch {
-    // Use the fallback when the server does not return JSON.
-  }
-  return fallback;
-}
 
 export async function signIn(
   email: string,
@@ -32,7 +17,7 @@ export async function signIn(
     body: JSON.stringify({ email, password, turnstile_token: turnstileToken }),
   });
   if (!response.ok)
-    throw new Error(await readError(response, "Unable to sign in. Please try again."));
+    throw new Error(await readApiError(response, "Unable to sign in. Please try again."));
   return response.json();
 }
 
@@ -44,7 +29,7 @@ export async function signUp(payload: SignUpPayload): Promise<AuthSession> {
     body: JSON.stringify(payload),
   });
   if (!response.ok)
-    throw new Error(await readError(response, "Unable to create your account. Please try again."));
+    throw new Error(await readApiError(response, "Unable to create your account. Please try again."));
   return response.json();
 }
 
@@ -56,7 +41,7 @@ export async function signInWithGoogle(credential: string): Promise<AuthSession>
     body: JSON.stringify({ credential }),
   });
   if (!response.ok)
-    throw new Error(await readError(response, "Google sign-in failed."));
+    throw new Error(await readApiError(response, "Google sign-in failed."));
   return response.json();
 }
 

@@ -7,4 +7,7 @@ export const DASHBOARD_ROUTES = {
   MY_ORDERS: "/dashboard/my-orders",
   CREDIT_BALANCE: "/dashboard/credit-balance",
   ACCOUNT_SETTINGS: "/dashboard/account-settings",
+
+
+  TESTPRINT: "/dashboard/test-print",
 } as const;

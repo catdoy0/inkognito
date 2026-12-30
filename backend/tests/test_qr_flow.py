@@ -323,6 +323,46 @@ def test_upload_new_file_reopens_active_ready_request_as_draft(qr_env):
         assert record.qr_expires_at is None
 
 
+def test_update_and_delete_reopen_active_ready_request_as_draft(qr_env):
+    client = qr_env.client
+    uploaded = _upload_png(qr_env, (255, 255, 255))
+    request_id = uploaded["id"]
+    file_id = uploaded["files"][0]["id"]
+
+    generated = client.post(f"/print-requests/generate_qr/{request_id}")
+    assert generated.status_code == 200
+
+    updated = client.patch(
+        f"/print-requests/update_print_request_file/{request_id}/{file_id}",
+        json={"copies": 2},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["status"] == PrintRequestStatus.DRAFT.value
+    assert updated.json()["files"][0]["copies"] == 2
+    with Session(qr_env.engine) as session:
+        record = session.get(Print_Requests, request_id)
+        assert record is not None
+        assert record.status == PrintRequestStatus.DRAFT
+        assert record.qr_token_hash is None
+        assert record.qr_expires_at is None
+
+    regenerated = client.post(f"/print-requests/generate_qr/{request_id}")
+    assert regenerated.status_code == 200
+
+    deleted = client.delete(
+        f"/print-requests/delete_print_request_file/{request_id}/{file_id}"
+    )
+    assert deleted.status_code == 200
+    assert deleted.json()["status"] == PrintRequestStatus.DRAFT.value
+    assert deleted.json()["files"] == []
+    with Session(qr_env.engine) as session:
+        record = session.get(Print_Requests, request_id)
+        assert record is not None
+        assert record.status == PrintRequestStatus.DRAFT
+        assert record.qr_token_hash is None
+        assert record.qr_expires_at is None
+
+
 def test_failed_upload_does_not_invalidate_active_qr(qr_env):
     client = qr_env.client
     white_png = _png_bytes((255, 255, 255))

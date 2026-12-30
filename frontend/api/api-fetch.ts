@@ -37,6 +37,22 @@ export function installAuthInterceptors(store: AppStore) {
   };
 }
 
+export async function readApiError(response: Response, fallback: string): Promise<string> {
+  try {
+    const result: { detail?: unknown } = await response.json();
+    if (typeof result.detail === "string") return result.detail;
+    if (Array.isArray(result.detail)) {
+      const messages = result.detail
+        .map((item: { msg?: unknown }) => (typeof item?.msg === "string" ? item.msg : ""))
+        .filter(Boolean);
+      if (messages.length > 0) return messages.join(" ");
+    }
+  } catch {
+    // Use the fallback when the server does not return JSON.
+  }
+  return fallback;
+}
+
 /** Axios-backed fetch-style helper for endpoints that should silently refresh on 401. */
 export async function apiFetch(path: string, options: RequestInit = {}): Promise<Response> {
   const response = await apiClient.request<ArrayBuffer>({
