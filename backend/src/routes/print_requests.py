@@ -174,6 +174,22 @@ def _ensure_upload_target(print_request: Print_Requests) -> None:
     _ensure_draft(print_request)
 
 
+def _reopen_ready_request_for_modification(print_request: Print_Requests) -> bool:
+    """Allow edits to an unclaimed READY request by returning it to DRAFT."""
+    if print_request.status == PrintRequestStatus.DRAFT:
+        return False
+    if _is_unused_ready_with_qr(print_request):
+        _reopen_ready_request_as_draft(print_request)
+        return True
+    if print_request.status == PrintRequestStatus.READY:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="QR code has already been claimed or is invalid",
+        )
+    _ensure_draft(print_request)
+    return False
+
+
 def _get_paper_size_or_404(
     session: Session,
     paper_size_id: int | None,
@@ -766,7 +782,7 @@ def update_print_request_file(
         print_request,
         commit=False,
     )
-    _ensure_draft(print_request)
+    reopened = _reopen_ready_request_for_modification(print_request) or reopened
 
     file_record = print_request_sql.get_active_file(
         session,
@@ -843,7 +859,7 @@ def delete_print_request_file(
         print_request,
         commit=False,
     )
-    _ensure_draft(print_request)
+    _reopen_ready_request_for_modification(print_request)
 
     file_record = print_request_sql.get_active_file(
         session,

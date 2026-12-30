@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 
 import type { PrintRequestQrRead } from "@/types/printRequest";
 
-const QR_IMAGE_SIZE = 420;
+const QR_IMAGE_SIZE = 720;
 const QR_IMAGE_MARGIN = 2;
 
 interface GenerateQRProps {
@@ -112,7 +112,7 @@ function GenerateQRContent({ qr }: GenerateQRProps) {
           width={QR_IMAGE_SIZE}
           height={QR_IMAGE_SIZE}
           unoptimized
-          className="h-auto w-full max-w-72 rounded-lg bg-white p-2"
+          className="h-auto w-full max-w-96 rounded-lg bg-white p-2"
         />
       )}
 

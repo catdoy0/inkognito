@@ -159,11 +159,9 @@ export default function TestPrintPage() {
   }
 
   function queueFileUpdate(fileId: number, update: FileUpdatePayload) {
-    if (
-      !printRequest ||
-      printRequest.status !== "DRAFT" ||
-      isSavingFilesRef.current
-    ) {
+    const canQueueUpdate =
+      printRequest?.status === "DRAFT" || printRequest?.status === "READY";
+    if (!printRequest || !canQueueUpdate || isSavingFilesRef.current) {
       return;
     }
 
@@ -218,6 +216,10 @@ export default function TestPrintPage() {
           update,
         );
 
+        if (updatedRequest.status === "DRAFT") {
+          setQr(null);
+        }
+
         setPrintRequest((current) => {
           if (!current || current.id !== updatedRequest.id) return current;
 
@@ -249,6 +251,9 @@ export default function TestPrintPage() {
 
       try {
         const freshRequest = await getPrintRequest(requestId);
+        if (freshRequest.status !== "READY") {
+          setQr(null);
+        }
         setPrintRequest((current) =>
           current && current.id === freshRequest.id ? freshRequest : current,
         );
@@ -292,13 +297,13 @@ export default function TestPrintPage() {
   }
 
   const canEditFiles =
-    printRequest?.status === "DRAFT" &&
+    (printRequest?.status === "DRAFT" || printRequest?.status === "READY") &&
     !isSavingFiles &&
     !isUploading &&
     !isGeneratingQr;
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+    <main className="mx-auto flex w-full max-w-4xl flex-col gap-4">
 
       <input
         ref={fileInputRef}
@@ -308,14 +313,10 @@ export default function TestPrintPage() {
         onChange={handleFileChange}
       />
 
-      <div className="flex flex-col w-full justify-center border-2 p-2 gap-2">
+      <div className="flex flex-col w-full justify-center p-2 gap-2">
 
-      <section className="rounded-lg border p-4">
+      <section className="flex flex-col gap-2 rounded-lg border p-4">
         <h2 className="mb-1 text-base font-semibold">Upload options</h2>
-        <p className="mb-4 text-sm text-muted-foreground">
-          These options apply to the next file you upload. Existing files can be
-          updated later.
-        </p>
 
         <div className="flex flex-col gap-4">
           <div>
@@ -338,40 +339,54 @@ export default function TestPrintPage() {
           <div>
             <p className="mb-2 text-sm font-medium">Copies</p>
             <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                size="icon"
-                variant="outline"
-                aria-label="Decrease copies"
-                disabled={isUploading || copies <= MIN_COPIES}
-                onClick={() => setCopies((current) => Math.max(MIN_COPIES, current - 1))}
+              <CommonButton
+                  type="button"
+                  className="p-2"
+                  variant="outline"
+                  aria-label="Decrease copies"
+                  disabled={isUploading || copies <= MIN_COPIES}
+                  onClick={() => setCopies((current) => Math.max(MIN_COPIES, current - 1))}
               >
                 <Minus />
-              </Button>
+              </CommonButton>
               <input
-                type="number"
-                min={MIN_COPIES}
-                step={1}
-                value={copies}
-                disabled={isUploading}
-                aria-label="Number of copies"
-                onChange={handleCopiesChange}
-                className="h-8 w-16 rounded-lg border border-input bg-background text-center text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+                  type="number"
+                  min={MIN_COPIES}
+                  step={1}
+                  value={copies}
+                  disabled={isUploading}
+                  aria-label="Number of copies"
+                  onChange={handleCopiesChange}
+                  className="
+                    h-8
+                    w-16
+                    rounded-lg
+                    border
+                    border-input
+                    bg-background
+                    text-center
+                    text-sm
+                    outline-none
+                    focus-visible:border-ring
+                    focus-visible:ring-3
+                    focus-visible:ring-ring/50
+                    disabled:opacity-50
+                    no-spinner
+                  "
               />
-              <Button
-                type="button"
-                size="icon"
-                variant="outline"
-                aria-label="Increase copies"
-                disabled={isUploading}
-                onClick={() => setCopies((current) => current + 1)}
+              <CommonButton
+                  type="button"
+                  className="p-2"
+                  variant="outline"
+                  aria-label="Increase copies"
+                  disabled={isUploading}
+                  onClick={() => setCopies((current) => current + 1)}
               >
                 <Plus />
-              </Button>
+              </CommonButton>
             </div>
           </div>
         </div>
-      </section>
 
         <CommonButton
           type="button"
@@ -386,6 +401,8 @@ export default function TestPrintPage() {
         >
           {isLoadingRequest ? "Loading..." : isUploading ? "Uploading..." : "Upload file"}
         </CommonButton>
+      </section>
+
 
       {printRequest && (
         <section className="rounded-lg border p-4">
@@ -409,10 +426,17 @@ export default function TestPrintPage() {
             )}
           </p>
 
-          {printRequest.status !== "DRAFT" && (
+          {printRequest.status === "READY" && (
             <p className="mb-4 text-xs text-muted-foreground">
-              File options are editable while the request is a draft. Upload a
-              new file to reopen it as a draft.
+              Editing a file will invalidate the QR code and reopen the request
+              as a draft.
+            </p>
+          )}
+
+          {printRequest.status !== "DRAFT" && printRequest.status !== "READY" && (
+            <p className="mb-4 text-xs text-muted-foreground">
+              File options cannot be edited while the request is{" "}
+              {printRequest.status.toLowerCase()}.
             </p>
           )}
 
@@ -440,42 +464,57 @@ export default function TestPrintPage() {
 
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="flex items-center gap-1">
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="outline"
-                        aria-label={`Decrease copies for ${file.original_filename}`}
-                        disabled={!canEditFiles || file.copies <= MIN_COPIES}
-                        onClick={() =>
-                          queueFileUpdate(file.id, { copies: file.copies - 1 })
-                        }
+                      <CommonButton
+                          type="button"
+                          className="p-2"
+                          variant="outline"
+                          aria-label={`Decrease copies for ${file.original_filename}`}
+                          disabled={!canEditFiles || file.copies <= MIN_COPIES}
+                          onClick={() =>
+                            queueFileUpdate(file.id, { copies: file.copies - 1 })
+                          }
                       >
                         <Minus />
-                      </Button>
+                      </CommonButton>
                       <input
-                        type="number"
-                        min={MIN_COPIES}
-                        step={1}
-                        value={file.copies}
-                        disabled={!canEditFiles}
-                        aria-label={`Number of copies for ${file.original_filename}`}
-                        onChange={(event) =>
-                          handleFileCopiesChange(file.id, file.copies, event)
-                        }
-                        className="h-8 w-14 rounded-lg border border-input bg-background text-center text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+                          type="number"
+                          min={MIN_COPIES}
+                          step={1}
+                          value={file.copies}
+                          disabled={!canEditFiles}
+                          aria-label={`Number of copies for ${file.original_filename}`}
+                          onChange={(event) =>
+                            handleFileCopiesChange(file.id, file.copies, event)
+                          }
+                          className="
+                          h-8
+                          w-14
+                          rounded-lg
+                          border
+                          border-input
+                          bg-background
+                          text-center
+                          text-sm
+                          outline-none
+                          focus-visible:border-ring
+                          focus-visible:ring-3
+                          focus-visible:ring-ring/50
+                          disabled:opacity-50
+                          no-spinner
+                          "
                       />
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="outline"
-                        aria-label={`Increase copies for ${file.original_filename}`}
-                        disabled={!canEditFiles}
-                        onClick={() =>
-                          queueFileUpdate(file.id, { copies: file.copies + 1 })
-                        }
+                      <CommonButton
+                          type="button"
+                          className="p-2"
+                          variant="outline"
+                          aria-label={`Increase copies for ${file.original_filename}`}
+                          disabled={!canEditFiles}
+                          onClick={() =>
+                            queueFileUpdate(file.id, { copies: file.copies + 1 })
+                          }
                       >
                         <Plus />
-                      </Button>
+                      </CommonButton>
                     </div>
 
                     <div className="flex flex-wrap gap-1">
@@ -507,7 +546,7 @@ export default function TestPrintPage() {
       )}
       </div>
 
-      <div className="flex flex-col w-full justify-center border-2 p-2">
+      <div className="flex flex-col w-full justify-center border-2 p-2 gap-2">
 
       {qr && <GenerateQR qr={qr} />}
 
