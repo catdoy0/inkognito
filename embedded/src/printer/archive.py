@@ -204,6 +204,13 @@ def build_print_options(file: PrintArchiveFile) -> dict[str, str]:
     """
     options = _printer_options()
     cups_options: dict[str, str] = {}
+    # cups_options: dict[str, str] = {
+    #     "PageSize": "Letter",
+    # }
+
+    page_size = options.get("page_size")
+    if page_size:
+        cups_options["PageSize"] = str(page_size)
 
     fit_to_page = options.get("fit_to_page", "true")
     if fit_to_page:
