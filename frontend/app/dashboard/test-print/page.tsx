@@ -1,9 +1,10 @@
 "use client";
 
-import { Minus, Plus } from "lucide-react";
+import { Minus, Plus, Trash } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
 import {
+  deleteFilePrintRequest,
   generateQrPrintRequest,
   getPrintRequest,
   listPrintRequests,
@@ -11,11 +12,17 @@ import {
   uploadFilePrintRequest,
 } from "@/api/printRequest-api";
 import CommonButton from "@/components/common/widgets/CommonButton";
+
+import GenericMessageModal from "@/components/common/modals/GenericMessageModal";
+import AreYouSureModal from "@/components/common/modals/AreYouSureModal";
+
 import GenerateQR from "@/components/generateQR/GenerateQR";
+import useWaitForClaim from "@/hooks/useWaitForClaim";
 import { Button } from "@/components/ui/button";
 import type {
   ColorMode,
   FileRecordRead,
+  PrintRequestClaimWaitRead,
   PrintRequestQrRead,
   PrintRequestRead,
 } from "@/types/printRequest";
@@ -53,6 +60,25 @@ function applyLocalFileUpdate(
   };
 }
 
+function getClaimModalContent(result: PrintRequestClaimWaitRead) {
+  if (result.status === "COMPLETED") {
+    return {
+      title: "Printing completed",
+      description: `Print request #${result.print_request_id} was scanned and completed.`,
+    };
+  }
+  if (result.status === "CANCELLED") {
+    return {
+      title: "Printing cancelled",
+      description: `Print request #${result.print_request_id} was scanned, but printing was cancelled.`,
+    };
+  }
+  return {
+    title: "QR code scanned",
+    description: `Print request #${result.print_request_id} was claimed by the printer kiosk and is now printing.`,
+  };
+}
+
 export default function TestPrintPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -64,8 +90,19 @@ export default function TestPrintPage() {
   const [isUploading, setIsUploading] = useState(false);
   const [isGeneratingQr, setIsGeneratingQr] = useState(false);
   const [isSavingFiles, setIsSavingFiles] = useState(false);
+  const [isDeletingFile, setIsDeletingFile] = useState(false);
   const [hasUnsavedFileChanges, setHasUnsavedFileChanges] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [areYouSureModalOpen, setAreYouSureModalOpen] = useState(false);
+  const [filePendingDelete, setFilePendingDelete] = useState<FileRecordRead | null>(
+    null,
+  );
+
+  const [genericMessageModalOpen, setGenericMessageModalOpen] = useState(false);
+  const [genericMessageModalTitle, setGenericMessageModalTitle] = useState("");
+  const [genericMessageModalDescription, setGenericMessageModalDescription] = useState("");
+
 
   const pendingFileUpdatesRef = useRef<Map<number, FileUpdatePayload>>(new Map());
   const updateTimerRef = useRef<number | null>(null);
@@ -111,6 +148,38 @@ export default function TestPrintPage() {
       }
     };
   }, []);
+
+  useWaitForClaim({
+    printRequestId: qr?.print_request_id ?? null,
+    qrToken: qr?.qr_token ?? null,
+    enabled: Boolean(qr),
+    onClaimed: (result) => {
+      setPrintRequest((current) => {
+        if (!current || current.id !== result.print_request_id) return current;
+        return {
+          ...current,
+          status: result.status,
+          total_cost_centavos: result.total_cost_centavos,
+        };
+      });
+
+      const message = getClaimModalContent(result);
+      setGenericMessageModalTitle(message.title);
+      setGenericMessageModalDescription(message.description);
+      setGenericMessageModalOpen(true);
+      setQr(null);
+    },
+    onExpired: (result) => {
+      setPrintRequest((current) => {
+        if (!current || current.id !== result.print_request_id) return current;
+        return {
+          ...current,
+          status: result.status,
+        };
+      });
+    },
+    onError: (message) => setError(message),
+  });
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -268,6 +337,50 @@ export default function TestPrintPage() {
     }
   }
 
+  function handleCloseDeleteModal() {
+    setAreYouSureModalOpen(false);
+    setFilePendingDelete(null);
+  }
+
+  async function handleFileDelete() {
+    if (!printRequest || !filePendingDelete || isDeletingFile) return;
+
+    const requestId = printRequest.id;
+    const fileToDelete = filePendingDelete;
+
+    setIsDeletingFile(true);
+    setError(null);
+
+    try {
+      const updatedRequest = await deleteFilePrintRequest(
+        requestId,
+        fileToDelete.id,
+      );
+      setPrintRequest(updatedRequest);
+      setQr(null);
+    } catch (caughtError) {
+      setError(
+        caughtError instanceof Error
+          ? caughtError.message
+          : "Could not delete file.",
+      );
+
+      try {
+        const freshRequest = await getPrintRequest(requestId);
+        if (freshRequest.status !== "READY") {
+          setQr(null);
+        }
+        setPrintRequest((current) =>
+          current && current.id === freshRequest.id ? freshRequest : current,
+        );
+      } catch {
+        // Keep the delete error visible if reloading the request also fails.
+      }
+    } finally {
+      setIsDeletingFile(false);
+    }
+  }
+
   async function handleGenerateQr() {
     if (!printRequest) return;
 
@@ -300,10 +413,37 @@ export default function TestPrintPage() {
     (printRequest?.status === "DRAFT" || printRequest?.status === "READY") &&
     !isSavingFiles &&
     !isUploading &&
-    !isGeneratingQr;
+    !isGeneratingQr &&
+    !isDeletingFile;
+
+  const canDeleteFiles = canEditFiles && !hasUnsavedFileChanges;
+
+  const canGenerateQr =
+    printRequest?.status === "DRAFT" || printRequest?.status === "READY";
 
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-4">
+      <AreYouSureModal
+        open={areYouSureModalOpen}
+        onClose={handleCloseDeleteModal}
+        onConfirm={() => handleFileDelete()}
+        variant="danger"
+        title="Delete file?"
+        description={
+          filePendingDelete
+            ? `Remove "${filePendingDelete.original_filename}" from this print request? This cannot be undone.`
+            : "Remove this file from the print request?"
+        }
+        confirmLabel={isDeletingFile ? "Deleting..." : "Delete"}
+      />
+
+      <GenericMessageModal
+        open={genericMessageModalOpen}
+        onClose={() => setGenericMessageModalOpen(false)}
+        header=""
+        title={genericMessageModalTitle}
+        description={genericMessageModalDescription}
+      />
 
       <input
         ref={fileInputRef}
@@ -318,7 +458,7 @@ export default function TestPrintPage() {
       <section className="flex flex-col gap-2 rounded-lg border p-4">
         <h2 className="mb-1 text-base font-semibold">Upload options</h2>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col sm:flex-row justify-between gap-4">
           <div>
             <p className="mb-2 text-sm font-medium">Color mode</p>
             <div className="flex flex-wrap gap-2">
@@ -395,6 +535,7 @@ export default function TestPrintPage() {
             isUploading ||
             isGeneratingQr ||
             isSavingFiles ||
+            isDeletingFile ||
             hasUnsavedFileChanges
           }
           onClick={() => fileInputRef.current?.click()}
@@ -408,7 +549,7 @@ export default function TestPrintPage() {
         <section className="rounded-lg border p-4">
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="text-base font-semibold">
-              Request #{printRequest.id}
+              Request id: {printRequest.id}
             </h2>
             <span className="text-xs font-medium text-muted-foreground">
               {printRequest.status}
@@ -444,7 +585,7 @@ export default function TestPrintPage() {
             {printRequest.files.map((file) => (
               <li
                 key={file.id}
-                className="flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-start sm:justify-between"
+                className="flex flex-col sm:flex-row gap-3 rounded-md border p-3  justify-between"
               >
                 <div className="min-w-0">
                   <p className="break-all text-sm font-medium">
@@ -458,8 +599,20 @@ export default function TestPrintPage() {
                 </div>
 
                 <div className="flex shrink-0 flex-col gap-2 sm:items-end">
-                  <span className="text-sm font-medium">
+                  <span className="flex gap-2 text-md font-medium">
                     {formatCentavos(file.subtotal_cost_centavos)}
+                    <button
+                      type="button"
+                      aria-label={`Delete ${file.original_filename}`}
+                      disabled={!canDeleteFiles}
+                      onClick={() => {
+                        setFilePendingDelete(file);
+                        setAreYouSureModalOpen(true);
+                      }}
+                      className="cursor-pointer text-red-500 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-red-500"
+                    >
+                      <Trash size={18} />
+                    </button>
                   </span>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -553,11 +706,12 @@ export default function TestPrintPage() {
         <CommonButton
           type="button"
           disabled={
-            !printRequest ||
+            !canGenerateQr ||
             isLoadingRequest ||
             isUploading ||
             isGeneratingQr ||
             isSavingFiles ||
+            isDeletingFile ||
             hasUnsavedFileChanges
           }
           onClick={() => void handleGenerateQr()}

@@ -1,5 +1,6 @@
 import type {
   ColorMode,
+  PrintRequestClaimWaitRead,
   PrintRequestQrRead,
   PrintRequestRead,
   PrintRequestStatus,
@@ -17,6 +18,11 @@ export interface UpdateFilePrintRequestOptions {
   paperSizeId?: number;
   colorMode?: ColorMode;
   copies?: number;
+}
+
+export interface WaitForClaimPrintRequestOptions {
+  timeoutSeconds?: number;
+  signal?: AbortSignal;
 }
 
 export async function listPrintRequests(status: PrintRequestStatus = "DRAFT"): Promise<PrintRequestRead[]> {
@@ -114,10 +120,40 @@ export async function updateFilePrintRequest(
   return response.json();
 }
 
-export async function deleteFilePrintRequest() {
-  // TODO:
+export async function deleteFilePrintRequest(
+  printRequestId: number,
+  fileId: number,
+): Promise<PrintRequestRead> {
+  const response = await apiFetch(
+    `/print-requests/delete_print_request_file/${printRequestId}/${fileId}`,
+    {
+      method: "DELETE",
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await readApiError(response, "Could not delete file."));
+  }
+  return response.json();
 }
 
-export async function waitForClaimPrintRequest() {
-  // TODO:
+export async function waitForClaimPrintRequest(
+  id: number,
+  options: WaitForClaimPrintRequestOptions = {},
+): Promise<PrintRequestClaimWaitRead> {
+  const params = new URLSearchParams();
+  if (options.timeoutSeconds !== undefined) {
+    params.set("timeout_seconds", String(options.timeoutSeconds));
+  }
+
+  const query = params.toString();
+  const path = query
+    ? `/print-requests/wait_for_claim/${id}?${query}`
+    : `/print-requests/wait_for_claim/${id}`;
+  const response = await apiFetch(path, { signal: options.signal });
+  if (!response.ok) {
+    throw new Error(
+      await readApiError(response, "Could not wait for QR scan."),
+    );
+  }
+  return response.json();
 }

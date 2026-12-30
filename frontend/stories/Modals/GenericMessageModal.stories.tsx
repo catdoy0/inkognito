@@ -10,6 +10,7 @@ const meta = {
   args: {
     open: true,
     title: "Generic Message Title",
+    header: "200",
     description: "generic message description",
     confirmLabel: "Okay",
     onClose: fn(),
@@ -30,4 +31,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {};
+export const Default: Story = {
+  args: {
+    header: "200\n"
+  }
+};

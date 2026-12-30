@@ -35,3 +35,16 @@ export interface PrintRequestQrRead {
   qr_created_at: string;
   qr_expires_at: string;
 }
+
+export interface PrintRequestClaimWaitRead {
+  print_request_id: number;
+  status: PrintRequestStatus;
+  total_cost_centavos: number;
+  claimed: boolean;
+  expired: boolean;
+  timed_out: boolean;
+  qr_claimed_at: string | null;
+  qr_used_at: string | null;
+  qr_expires_at: string | null;
+  claimed_by_printer_id: number | null;
+}

@@ -16,7 +16,7 @@ interface GenericMessageModalProps {
 export default function GenericMessageModal({
   open,
   onClose,
-  header = "GenericMessageModal",
+  header = "",
   title = "GenericMessageModal",
   description = "",
   confirmLabel = "Okay",
