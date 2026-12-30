@@ -87,7 +87,7 @@ PRICING_MAX_PAGES = int(os.getenv("PRICING_MAX_PAGES", "20"))
 
 # (min_coverage, max_coverage, B&W price per page, color price per page)
 DEFAULT_PRICE_BANDS = (
-    (Decimal(0), Decimal(2), 300, 500),
+    (Decimal(0), Decimal(3), 300, 500),
     (Decimal(3), Decimal(5), 400, 700),
     (Decimal(5), Decimal(10), 500, 1000),
     (Decimal(10), Decimal(25), 800, 1500),

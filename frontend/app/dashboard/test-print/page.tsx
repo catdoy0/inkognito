@@ -5,7 +5,9 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
 import {
   generateQrPrintRequest,
+  getPrintRequest,
   listPrintRequests,
+  updateFilePrintRequest,
   uploadFilePrintRequest,
 } from "@/api/printRequest-api";
 import CommonButton from "@/components/common/widgets/CommonButton";
@@ -13,11 +15,18 @@ import GenerateQR from "@/components/generateQR/GenerateQR";
 import { Button } from "@/components/ui/button";
 import type {
   ColorMode,
+  FileRecordRead,
   PrintRequestQrRead,
   PrintRequestRead,
 } from "@/types/printRequest";
 
 const MIN_COPIES = 1;
+const FILE_UPDATE_DEBOUNCE_MS = 500;
+
+interface FileUpdatePayload {
+  copies?: number;
+  colorMode?: ColorMode;
+}
 
 const COLOR_OPTIONS: { value: ColorMode; label: string }[] = [
   { value: "COLOR", label: "Color" },
@@ -33,6 +42,17 @@ function formatCentavos(amount: number) {
   return `₱${(amount / 100).toFixed(2)}`;
 }
 
+function applyLocalFileUpdate(
+  file: FileRecordRead,
+  update: FileUpdatePayload,
+): FileRecordRead {
+  return {
+    ...file,
+    ...(update.copies !== undefined ? { copies: update.copies } : {}),
+    ...(update.colorMode !== undefined ? { color_mode: update.colorMode } : {}),
+  };
+}
+
 export default function TestPrintPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -40,35 +60,55 @@ export default function TestPrintPage() {
   const [qr, setQr] = useState<PrintRequestQrRead | null>(null);
   const [colorMode, setColorMode] = useState<ColorMode>("COLOR");
   const [copies, setCopies] = useState(MIN_COPIES);
-  const [isLoadingDraft, setIsLoadingDraft] = useState(true);
+  const [isLoadingRequest, setIsLoadingRequest] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [isGeneratingQr, setIsGeneratingQr] = useState(false);
+  const [isSavingFiles, setIsSavingFiles] = useState(false);
+  const [hasUnsavedFileChanges, setHasUnsavedFileChanges] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const pendingFileUpdatesRef = useRef<Map<number, FileUpdatePayload>>(new Map());
+  const updateTimerRef = useRef<number | null>(null);
+  const isSavingFilesRef = useRef(false);
 
   useEffect(() => {
     let ignore = false;
 
-    async function loadDraft() {
+    async function loadActiveRequest() {
       try {
-        const requests = await listPrintRequests("DRAFT");
-        if (!ignore) setPrintRequest(requests[0] ?? null);
+        const [drafts, readyRequests] = await Promise.all([
+          listPrintRequests("DRAFT"),
+          listPrintRequests("READY"),
+        ]);
+        const activeRequests = [...drafts, ...readyRequests].sort(
+          (first, second) => second.id - first.id,
+        );
+        if (!ignore) setPrintRequest(activeRequests[0] ?? null);
       } catch (caughtError) {
         if (!ignore) {
           setError(
             caughtError instanceof Error
               ? caughtError.message
-              : "Could not load draft print request.",
+              : "Could not load active print request.",
           );
         }
       } finally {
-        if (!ignore) setIsLoadingDraft(false);
+        if (!ignore) setIsLoadingRequest(false);
       }
     }
 
-    void loadDraft();
+    void loadActiveRequest();
 
     return () => {
       ignore = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (updateTimerRef.current !== null) {
+        window.clearTimeout(updateTimerRef.current);
+      }
     };
   }, []);
 
@@ -104,6 +144,125 @@ export default function TestPrintPage() {
     setCopies(Math.max(MIN_COPIES, nextCopies));
   }
 
+  function handleFileCopiesChange(
+    fileId: number,
+    currentCopies: number,
+    event: ChangeEvent<HTMLInputElement>,
+  ) {
+    const nextCopies = Number.parseInt(event.target.value, 10);
+    if (Number.isNaN(nextCopies)) return;
+
+    const normalizedCopies = Math.max(MIN_COPIES, nextCopies);
+    if (normalizedCopies === currentCopies) return;
+
+    queueFileUpdate(fileId, { copies: normalizedCopies });
+  }
+
+  function queueFileUpdate(fileId: number, update: FileUpdatePayload) {
+    if (
+      !printRequest ||
+      printRequest.status !== "DRAFT" ||
+      isSavingFilesRef.current
+    ) {
+      return;
+    }
+
+    const requestId = printRequest.id;
+
+    setPrintRequest((current) => {
+      if (!current || current.id !== requestId) return current;
+      return {
+        ...current,
+        files: current.files.map((file) =>
+          file.id === fileId ? applyLocalFileUpdate(file, update) : file,
+        ),
+      };
+    });
+    setError(null);
+    setHasUnsavedFileChanges(true);
+
+    const previousUpdate = pendingFileUpdatesRef.current.get(fileId) ?? {};
+    pendingFileUpdatesRef.current.set(fileId, { ...previousUpdate, ...update });
+
+    if (updateTimerRef.current !== null) {
+      window.clearTimeout(updateTimerRef.current);
+    }
+    updateTimerRef.current = window.setTimeout(() => {
+      updateTimerRef.current = null;
+      void flushPendingFileUpdates(requestId);
+    }, FILE_UPDATE_DEBOUNCE_MS);
+  }
+
+  async function flushPendingFileUpdates(requestId: number) {
+    if (isSavingFilesRef.current) return;
+
+    if (pendingFileUpdatesRef.current.size === 0) {
+      setHasUnsavedFileChanges(false);
+      return;
+    }
+
+    isSavingFilesRef.current = true;
+    setIsSavingFiles(true);
+
+    try {
+      while (pendingFileUpdatesRef.current.size > 0) {
+        const nextUpdate = pendingFileUpdatesRef.current.entries().next().value;
+        if (!nextUpdate) break;
+
+        const [fileId, update] = nextUpdate;
+        pendingFileUpdatesRef.current.delete(fileId);
+
+        const updatedRequest = await updateFilePrintRequest(
+          requestId,
+          fileId,
+          update,
+        );
+
+        setPrintRequest((current) => {
+          if (!current || current.id !== updatedRequest.id) return current;
+
+          const updatedFile = updatedRequest.files.find(
+            (file) => file.id === fileId,
+          );
+          if (!updatedFile) return updatedRequest;
+
+          return {
+            ...current,
+            status: updatedRequest.status,
+            total_cost_centavos: updatedRequest.total_cost_centavos,
+            total_file_size_bytes: updatedRequest.total_file_size_bytes,
+            files: current.files.map((file) =>
+              file.id === fileId ? updatedFile : file,
+            ),
+          };
+        });
+      }
+
+      setHasUnsavedFileChanges(false);
+    } catch (caughtError) {
+      pendingFileUpdatesRef.current.clear();
+      setError(
+        caughtError instanceof Error
+          ? caughtError.message
+          : "Could not update file.",
+      );
+
+      try {
+        const freshRequest = await getPrintRequest(requestId);
+        setPrintRequest((current) =>
+          current && current.id === freshRequest.id ? freshRequest : current,
+        );
+      } catch {
+        // Keep the update error visible if reloading the request also fails.
+      }
+
+      setHasUnsavedFileChanges(false);
+    } finally {
+      isSavingFilesRef.current = false;
+      setIsSavingFiles(false);
+    }
+  }
+
   async function handleGenerateQr() {
     if (!printRequest) return;
 
@@ -132,6 +291,12 @@ export default function TestPrintPage() {
     }
   }
 
+  const canEditFiles =
+    printRequest?.status === "DRAFT" &&
+    !isSavingFiles &&
+    !isUploading &&
+    !isGeneratingQr;
+
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-4">
 
@@ -157,17 +322,15 @@ export default function TestPrintPage() {
             <p className="mb-2 text-sm font-medium">Color mode</p>
             <div className="flex flex-wrap gap-2">
               {COLOR_OPTIONS.map((option) => (
-                <Button
+                <CommonButton
                   key={option.value}
                   type="button"
-                  size="sm"
                   variant={colorMode === option.value ? "default" : "outline"}
                   disabled={isUploading}
-                  aria-pressed={colorMode === option.value}
                   onClick={() => setColorMode(option.value)}
                 >
                   {option.label}
-                </Button>
+                </CommonButton>
               ))}
             </div>
           </div>
@@ -209,12 +372,19 @@ export default function TestPrintPage() {
           </div>
         </div>
       </section>
+
         <CommonButton
           type="button"
-          disabled={isLoadingDraft || isUploading || isGeneratingQr}
+          disabled={
+            isLoadingRequest ||
+            isUploading ||
+            isGeneratingQr ||
+            isSavingFiles ||
+            hasUnsavedFileChanges
+          }
           onClick={() => fileInputRef.current?.click()}
         >
-          {isLoadingDraft ? "Loading..." : isUploading ? "Uploading..." : "Upload file"}
+          {isLoadingRequest ? "Loading..." : isUploading ? "Uploading..." : "Upload file"}
         </CommonButton>
 
       {printRequest && (
@@ -228,15 +398,29 @@ export default function TestPrintPage() {
             </span>
           </div>
 
-          <p className="mb-4 text-sm">
-            Total: <strong>{formatCentavos(printRequest.total_cost_centavos)}</strong>
+          <p className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+            <span>
+              Total: <strong>{formatCentavos(printRequest.total_cost_centavos)}</strong>
+            </span>
+            {(hasUnsavedFileChanges || isSavingFiles) && (
+              <span className="text-xs text-muted-foreground">
+                  recalculating...
+              </span>
+            )}
           </p>
+
+          {printRequest.status !== "DRAFT" && (
+            <p className="mb-4 text-xs text-muted-foreground">
+              File options are editable while the request is a draft. Upload a
+              new file to reopen it as a draft.
+            </p>
+          )}
 
           <ul className="flex flex-col gap-2">
             {printRequest.files.map((file) => (
               <li
                 key={file.id}
-                className="flex items-start justify-between gap-4 rounded-md border p-3"
+                className="flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-start sm:justify-between"
               >
                 <div className="min-w-0">
                   <p className="break-all text-sm font-medium">
@@ -248,9 +432,74 @@ export default function TestPrintPage() {
                     {COLOR_MODE_LABELS[file.color_mode]}
                   </p>
                 </div>
-                <span className="shrink-0 text-sm font-medium">
-                  {formatCentavos(file.subtotal_cost_centavos)}
-                </span>
+
+                <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+                  <span className="text-sm font-medium">
+                    {formatCentavos(file.subtotal_cost_centavos)}
+                  </span>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1">
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="outline"
+                        aria-label={`Decrease copies for ${file.original_filename}`}
+                        disabled={!canEditFiles || file.copies <= MIN_COPIES}
+                        onClick={() =>
+                          queueFileUpdate(file.id, { copies: file.copies - 1 })
+                        }
+                      >
+                        <Minus />
+                      </Button>
+                      <input
+                        type="number"
+                        min={MIN_COPIES}
+                        step={1}
+                        value={file.copies}
+                        disabled={!canEditFiles}
+                        aria-label={`Number of copies for ${file.original_filename}`}
+                        onChange={(event) =>
+                          handleFileCopiesChange(file.id, file.copies, event)
+                        }
+                        className="h-8 w-14 rounded-lg border border-input bg-background text-center text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+                      />
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="outline"
+                        aria-label={`Increase copies for ${file.original_filename}`}
+                        disabled={!canEditFiles}
+                        onClick={() =>
+                          queueFileUpdate(file.id, { copies: file.copies + 1 })
+                        }
+                      >
+                        <Plus />
+                      </Button>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1">
+                      {COLOR_OPTIONS.map((option) => (
+                        <Button
+                          key={option.value}
+                          type="button"
+                          size="sm"
+                          variant={
+                            file.color_mode === option.value ? "default" : "outline"
+                          }
+                          disabled={!canEditFiles}
+                          aria-pressed={file.color_mode === option.value}
+                          onClick={() => {
+                            if (file.color_mode === option.value) return;
+                            queueFileUpdate(file.id, { colorMode: option.value });
+                          }}
+                        >
+                          {option.label}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               </li>
             ))}
           </ul>
@@ -264,7 +513,14 @@ export default function TestPrintPage() {
 
         <CommonButton
           type="button"
-          disabled={!printRequest || isLoadingDraft || isUploading || isGeneratingQr}
+          disabled={
+            !printRequest ||
+            isLoadingRequest ||
+            isUploading ||
+            isGeneratingQr ||
+            isSavingFiles ||
+            hasUnsavedFileChanges
+          }
           onClick={() => void handleGenerateQr()}
         >
           {isGeneratingQr
@@ -275,9 +531,9 @@ export default function TestPrintPage() {
         </CommonButton>
       </div>
 
-      {isLoadingDraft && (
+      {isLoadingRequest && (
         <p className="text-center text-sm text-muted-foreground">
-          Loading draft request...
+          Loading active request...
         </p>
       )}
 
@@ -290,9 +546,9 @@ export default function TestPrintPage() {
         </p>
       )}
 
-      {!isLoadingDraft && !printRequest && (
+      {!isLoadingRequest && !printRequest && (
         <p className="text-center text-sm text-muted-foreground">
-          No draft print request yet. Upload a file to start one.
+          No active print request yet. Upload a file to start one.
         </p>
       )}
 

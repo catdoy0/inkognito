@@ -13,6 +13,12 @@ export interface UploadFilePrintRequestOptions {
   copies?: number;
 }
 
+export interface UpdateFilePrintRequestOptions {
+  paperSizeId?: number;
+  colorMode?: ColorMode;
+  copies?: number;
+}
+
 export async function listPrintRequests(status: PrintRequestStatus = "DRAFT"): Promise<PrintRequestRead[]> {
   const response = await apiFetch(
     `/print-requests/list_print_requests?status=${status}`,
@@ -73,8 +79,39 @@ export async function uploadFilePrintRequest(
   return response.json();
 }
 
-export async function updateFilePrintRequest() {
-  // TODO:
+export async function updateFilePrintRequest(
+  printRequestId: number,
+  fileId: number,
+  options: UpdateFilePrintRequestOptions,
+): Promise<PrintRequestRead> {
+  const body: {
+    paper_size_id?: number;
+    color_mode?: ColorMode;
+    copies?: number;
+  } = {};
+
+  if (options.paperSizeId !== undefined) {
+    body.paper_size_id = options.paperSizeId;
+  }
+  if (options.colorMode !== undefined) {
+    body.color_mode = options.colorMode;
+  }
+  if (options.copies !== undefined) {
+    body.copies = options.copies;
+  }
+
+  const response = await apiFetch(
+    `/print-requests/update_print_request_file/${printRequestId}/${fileId}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await readApiError(response, "Could not update file."));
+  }
+  return response.json();
 }
 
 export async function deleteFilePrintRequest() {
